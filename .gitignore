@@ -1,0 +1,90 @@
+# Local agent & workspace state
+.agents/
+.claude/
+.openresearch/
+.orx/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+
+# Raw & cached datasets (fetched/built by data loaders)
+data/raw/
+data/processed/
+
+# LaTeX build intermediates & conference style templates
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+algorithm.sty
+algorithmic.sty
+fancyhdr.sty
+icml2027.bst
+icml2027.sty
+
+# Duplicate SVG figure exports (only PDFs used in paper)
+figs/*.svg
+
+# Unused early-stage library modules
+trustmol/models/reliability.py
+trustmol/policies/
+
+# Exploratory & unused scripts (only keep scripts used in the paper)
+scripts/*
+!scripts/__init__.py
+!scripts/run_phase1.py
+!scripts/excess_coverage_full.py
+!scripts/rev_pareto_and_oracle.py
+!scripts/e7_fidelity_sweep.py
+!scripts/e8_mean_bias.py
+!scripts/e9_shrinkage_intervention.py
+!scripts/e10_joint_correction.py
+!scripts/e13_representations.py
+!scripts/embed_moljepa.py
+!scripts/rev_mechanistic_audit.py
+!scripts/c1_independence_audit.py
+!scripts/c1_score.py
+!scripts/c1_run.py
+!scripts/c1_analyze.py
+!scripts/c1_early_rounds.py
+!scripts/c2_build_dataset.py
+!scripts/c2_gate1_family_power.py
+!scripts/rev_glare_audit.py
+!scripts/rev_presub_fixes.py
+!scripts/e11b_tail_exclusion.py
+!scripts/rev_threestate_dispersion.py
+!scripts/rev_primary_floor.py
+!scripts/rev_external_floor.py
+!scripts/rev_conditioned_posterior.py
+
+# Intermediate per-dataset part files, model checkpoints, and exploratory CSVs
+artifacts/*
+!artifacts/dataset_inventory.csv
+!artifacts/c1_target_identity.csv
+!artifacts/c1_campaign_scores.csv
+!artifacts/e11b_tail.csv
+# Read by scripts/rev_primary_floor.py, which the manuscript cites for Table A6.
+!artifacts/phase1_campaigns.csv
+# Read by scripts/rev_conditioned_posterior.py for the Table A4 conditioned arm.
+!artifacts/e7_conditioned.csv
+# The recoverable-history archive (results and producing code removed by earlier
+# cleanups) is distributed separately to keep this repository small. See README.
+artifacts/archive/
+!artifacts/c1/
+artifacts/c1/*
+!artifacts/c1/preregistration.md
+!artifacts/rev/
+artifacts/rev/*_raw.csv
+artifacts/rev/c1_early_rounds.csv
+artifacts/rev/glare_json_check.csv
+
+# Local tooling state, not part of the research record
+.config/

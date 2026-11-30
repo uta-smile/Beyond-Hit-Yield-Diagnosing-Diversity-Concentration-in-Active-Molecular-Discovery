@@ -1,0 +1,820 @@
+%%%%%%%% ICML 2027 SUBMISSION FILE %%%%%%%%%%%%%%%%%
+
+\documentclass{article}
+
+% Recommended packages for figures and better typesetting:
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+
+% Initial blind version submitted for review:
+\usepackage{icml2027}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% THEOREMS
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\icmltitlerunning{Beyond Hit Yield: Diagnosing Diversity Concentration in Active Molecular Discovery}
+
+\begin{document}
+
+\twocolumn[
+  \icmltitle{Beyond Hit Yield: Diagnosing Diversity Concentration in\texorpdfstring{\\}{ }Active Molecular Discovery}
+
+  \icmlsetsymbol{equal}{*}
+
+  \begin{icmlauthorlist}
+    \icmlauthor{Anonymous Author}{anon}
+  \end{icmlauthorlist}
+
+  \icmlaffiliation{anon}{Anonymous Institution, Anonymous City, Anonymous Country}
+  \icmlcorrespondingauthor{Anonymous Author}{anon.email@domain.com}
+
+  \icmlkeywords{Active Learning, Molecular Discovery, Bayesian Optimization, Scaffold Diversity, Rarefaction}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+Modern active molecular discovery aims to improve both hit yield and chemical diversity, but the metrics used to gauge them conflate the two: recovering more hits mechanically raises expected scaffold coverage, so apparent gains in diversity may not reflect broader exploration. We present a hit-conditioned rarefaction framework that separates these effects using an exact conditional reference and an additive decomposition of scaffold coverage. Across 34 potency datasets, standard acquisition policies and diversity heuristics reach only 25.8--60.6\% of chance-expected coverage. Across 1,422 published ActiveDelta campaigns over 79 external targets, reported scaffold gains trace predominantly to increased hit yield rather than to broader distribution of those hits. The same concentration appears in a stress test of the reinforcement learning policy GLARE. Controlled interventions trace it to compressed predictive score dispersion, and decision-state-matched evaluations across four surrogate families and six molecular representations reveal a ranking shortfall in unfamiliar chemistry. These findings expose a systemic limitation of conventional discovery evaluation: gains in sample efficiency can mask persistent inadequacies in chemical exploration. Hit-conditioned rarefaction offers an architecture-independent diagnostic for telling the two apart.
+\end{abstract}
+
+\section{Introduction}
+
+Active molecular discovery campaigns are commonly judged by two outcomes: the number of potent hits $m$ recovered under an assay budget and the count of distinct Bemis and Murcko scaffolds or structural clusters $C$ those hits span \citep{bemis1996,graff2021,alnammi2023,activedelta2024}, echoing library diversity analyses \citep{langdon2011,shang2017,scott2020}. As virtual libraries reach billions of synthesizable molecules \citep{carlsson2024,liu2025}, acquisition strategies spanning active search \citep{garnett2012,jiang2017,nguyen2023}, Thompson sampling \citep{klarich2024}, local penalization and determinantal point processes (DPP) \citep{gonzalez2016,kathuria2016,nava2022}, deep evidential uncertainty \citep{soleimany2021}, Monte Carlo batch optimization \citep{wilson2018}, and diverse generative samplers \citep{bengio2021} govern both hit efficiency and chemical breadth.
+
+Raw hit counts and raw scaffold counts are tightly mixed up. Any rule that finds more hits touches more scaffolds by sampling alone, making pure yield gains look like broader exploration even when conditional allocation drops. Early enrichment studies noted this confound \citep{mackey2009}, while \citet{riniker2013} compared scaffold-level enrichment factor ($\mathrm{SEF}$) to compound-level enrichment factor ($\mathrm{EF}$) at fixed cutoffs and found them closely correlated. Fixing the screening budget still leaves hit count and scaffold allocation entangled. Conditioning directly on the realized hit count $m$ resolves this ambiguity by evaluating each campaign against its hit-matched expectation under random sampling.
+
+Adapting individual rarefaction from community ecology \citep{hurlbert1971,ugland2003,chao2012,colwell2012}, we separate scaffold allocation from hit yield, uncovering a systematic concentration of discoveries that conventional evaluation obscures. We trace this phenomenon to the ranking behavior of learned surrogates and examine its persistence across discovery policies, model architectures, and independent benchmarks (\cref{fig:overview}). Our main findings are:
+
+\begin{enumerate}
+  \item \textbf{Higher discovery yield can conceal concentrated exploration.} Across 34 potency datasets and 45 policy configurations, standard exploitative policies and diversity heuristics recover fewer scaffolds than chance ($R \in [0.258, 0.606]$), falling below a hit-matched true-potency oracle. Explicit diversity tuning reverses this only at steep hit cost, exposing a sharp yield-allocation frontier.
+
+  \item \textbf{Displacement and dispersion, rather than calibration, explain upper-tail exclusion.} Additive synthetic noise with calibrated marginal variance never reproduces concentration, even under within-family error correlation. Exact upper-tail bounds (\cref{prop:tail}), stratified calibration, and spread interventions trace exclusion to two channels: series never assayed are displaced and compressed, while series assayed without a hit are displaced further still despite wider spread, and these supply most new openings.
+
+  \item \textbf{This ranking bottleneck holds across model families, yet exploration recovers yield.} Across Gaussian processes, Random Forests, GBDTs, and deep ensembles, unfamiliar scores stay compressed; across $3{,}355$ fixed decision states, unfamiliar precision@5 halves, far more than true hit rates differ, and six representations fail to close this gap. Forcing exploratory batches on greedy trajectories opens new series at a final hit cost whose interval spans zero.
+
+  \item \textbf{External benchmarks and reinforcement learning confirm concentration.} Auditing $1{,}422$ archived ActiveDelta campaigns ($79$ unseen targets) shows clear early concentration ($R=0.751\text{--}0.840$ at $B=40$) fading toward $1.0$ only near hit exhaustion ($0.941\text{--}0.956$). On the $100{,}000$-compound LIT-PCBA ALDH1 screen, GLARE \citep{chen2025glare} finds $7\times$ random hits yet concentrates below chance under Murcko ($R=0.769$) and Butina ($0.349$).
+\end{enumerate}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/diagnostic_framework.pdf}
+  \caption{\textbf{Diagnostic pipeline separating hit yield from scaffold allocation.} Input $m$ hits spanning $C$ newly opened scaffolds enter Stage 1 rarefaction $g(m)$ ($R=C/g(m)$). Stage 2 links compressed unfamiliar dispersion to top $5\%$ tail exclusion; Stage 3 traces exclusion across competent surrogates and representations to halved unfamiliar precision@5; Stage 4 confirms external concentration under the saturation and floor checks of \cref{prop:sat}.}
+  \label{fig:overview}
+\end{figure*}
+
+\section{Evaluation Framework and Experimental Setup}
+\label{sec:framework}
+
+\begin{table*}[t]
+  \centering
+  \small
+  \caption{\textbf{Active discovery benchmarks and constraints on $R$.} Saturation ($m/N_H$) is the fraction of available hits recovered. The floor ($R_{\min}$) is the smallest $R$ the pool permits at the observed hit count $m$. Both columns report the 10th--90th percentile range across datasets, arms and reported budgets.}
+  \label{tab:benchmarks}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llrrllrr}
+    \toprule
+    Benchmark & Sources / Targets & Pool $|U_0|$ (med.) & Budget $B$ & Hit definition & Family partition & Sat. $m/N_H$ & Floor $R_{\min}$ \\
+    \midrule
+    Primary benchmark & 34 sets (30 MACE, 4 RetroDMTA; 31 targets) & 288--3,557 (941.5) & 100 ($b{=}5$, 20 rds, after 100 seeds) & Top 10\% potency & Butina 0.4 / Series & 7--47\% & 0.00--0.07 \\
+    ActiveDelta archive & 79 unseen ChEMBL $K_i$ (59 clusters; 99 total) & 240--797 (364.0) & 200 (after 2 seeds) & Top $\lfloor n/10 \rfloor$ $K_i$ & Murcko (Butina sens.) & 11--85\% & 0.26--0.86 \\
+    LIT-PCBA ALDH1 & Experimental HTS screen (1 target) & 99,936 & 936 (14$\times 64+40$; 1k cap) & Bioassay active (4.99\%) & Murcko \& Butina 0.4 & 0.9--6.5\% & 0.02--0.08 \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+\subsection{Sequential Campaign Protocol and Benchmarks}
+Each internal campaign starts from an initial labeled seed set $S_0$ ($|S_0|=100$) and acquires $b=5$ compounds per round from the remaining candidate pool $U_0$ over 20 rounds ($B=100$). Every compound $x$ has an experimental $\log_{10}$ potency measurement $y$ ($\mathrm{p}K_i$, $\mathrm{pEC}_{50}$, or $\mathrm{pIC}_{50}$) and belongs to a chemical scaffold family $f$. Evaluation hits are the top decile of the full dataset ($y \ge \tau$). During a campaign, acquisition rules see only revealed labels and estimate the active threshold $\hat{\tau}$ as the 90th percentile of currently labeled compounds. Compounds pinned at an assay lower detection limit stay selectable in $U_0$ but are withheld from surrogate training, so floor ties do not distort the fit (\cref{app:methods}). Within $U_0$, let $h_f$ denote the number of available hits in family $f$ and $N_H = \sum_f h_f$ the total available hits. Let $F_{\mathrm{seed}}$ denote the families that already contain at least one hit in $S_0$, with $H_{\mathrm{seed}} = \sum_{f \in F_{\mathrm{seed}}} h_f$ remaining pool hits, and let $F_{\mathrm{new}} = \{f \notin F_{\mathrm{seed}} : h_f \ge 1\}$ denote the unhit active families in $U_0$. For each campaign, $m \in \{0, \dots, N_H\}$ is the number of hits recovered from $U_0$ and $C \in \{0, \dots, |F_{\mathrm{new}}|\}$ is the number of newly opened active families in $F_{\mathrm{new}}$.
+
+Our primary benchmark (\cref{tab:benchmarks}) pairs MoleculeACE potency assays \citep{vantilborg2022}, whose families come from Taylor and Butina clustering \citep{butina1999} on ECFP4 fingerprints \citep{rogers2010} under random seeds, with RetroDMTA lead optimization campaigns \citep{mas2026}, whose families are medicinal chemist series under chronological seeds.
+
+\subsection{Conditional Reference and Exact Decomposition}
+Different acquisition policies recover very different numbers of hits, so comparing raw scaffold counts directly is misleading. Instead, we compute how many new families in $F_{\mathrm{new}}$ a campaign with $m$ hits would cover if those $m$ hits were drawn uniformly at random without replacement from all $N_H$ available hits in $U_0$. By Hurlbert's individual rarefaction \citep{hurlbert1971}, this conditional expectation is
+\begin{equation}
+\label{eq:g}
+g(m) \;=\; \sum_{f \in F_{\mathrm{new}}}
+\left[\, 1 - \frac{\binom{N_H - h_f}{m}}{\binom{N_H}{m}} \,\right],
+\end{equation}
+using $\binom{a}{b}=0$ for $a < b$ ($g(0)=0$). The sum runs over unhit active families $f \in F_{\mathrm{new}}$, while the denominator uses all $N_H$ pool hits because uniform draws from the pool can also land in $F_{\mathrm{seed}}$. For any campaign with $m \ge 1$ and $g(m) > 0$, we define the conditional coverage ratio and allocation residual as
+\begin{equation}
+\label{eq:RA}
+R \;=\; \frac{C}{g(m)}, \qquad A \;=\; C - g(m).
+\end{equation}
+A policy that spreads its hits across families at the rate expected by chance achieves $R=1$ and $A=0$, whereas $R < 1$ ($A < 0$) indicates that hits are concentrated into fewer families than random sampling at the same hit count. Because $C = g(m) + A$ holds identically for every campaign, any raw difference in discovered families between two policies $P_1$ and $P_2$ decomposes into a yield component and an allocation component:
+\begin{equation}
+\label{eq:decomp}
+\underbrace{C_{P_1} - C_{P_2}}_{\text{raw }\Delta C}
+\;=\;
+\underbrace{g(m_{P_1}) - g(m_{P_2})}_{\text{yield component }\Delta g}
+\;+\;
+\underbrace{A_{P_1} - A_{P_2}}_{\text{allocation component }\Delta A}.
+\end{equation}
+\Cref{eq:decomp} separates extra scaffolds opened via higher hit yield ($\Delta g$) from gains or losses in conditional spread ($\Delta A$). Unlike linear ratios such as $\mathrm{SEF}/\mathrm{EF}$ \citep{riniker2013}, exact hypergeometric $g(m)$ tracks concave saturation with $m$.
+
+\subsection{Boundary Conditions and Pool Power}
+Sorting unhit active family sizes $h_{(1)} \ge h_{(2)} \ge \dots \ge h_{(|F_{\mathrm{new}}|)} \ge 1$ in descending order fixes the minimum and maximum number of new active families physically attainable when $m$ hits fall in $F_{\mathrm{new}}$:
+\begin{align}
+\label{eq:bounds}
+C_{\min}(m) &= \min\Bigl\{k \ge 0 : \sum_{i=1}^{k} h_{(i)} \ge m\Bigr\}, \\
+C_{\max}(m) &= \min\bigl(m, |F_{\mathrm{new}}|\bigr), \nonumber
+\end{align}
+where $C_{\min}$ evaluates at $\max(0, m - H_{\mathrm{seed}})$ if up to $H_{\mathrm{seed}}$ hits first revisit seed families in $F_{\mathrm{seed}}$. These limits bound $R$ between $R_{\min}(m) = C_{\min}(m)/g(m)$ and $R_{\max}(m) = C_{\max}(m)/g(m)$. Two structural extremes force $R = 1$ regardless of how a policy selects compounds:
+\begin{proposition}
+\label{prop:sat}
+If a campaign recovers every available hit ($m = N_H$) and $|F_{\mathrm{new}}| \ge 1$, then $R = 1$ exactly. Symmetrically, when $H_{\mathrm{seed}} = 0$ and every pool hit belongs to a singleton family ($h_f = 1$ for all $f \in F_{\mathrm{new}}$), $C_{\min}(m) = g(m) = C_{\max}(m) = m$ and $R = 1$ identically for all $1 \le m \le N_H$.
+\end{proposition}
+\begin{proof}
+At $m = N_H$, $\binom{N_H}{N_H}=1$ and $\binom{N_H-h_f}{N_H}=0$ for every $h_f \ge 1$, giving $g(N_H) = |F_{\mathrm{new}}| = C$ and $R=1$. When $H_{\mathrm{seed}} = 0$ and $h_f = 1$ for all $f \in F_{\mathrm{new}}$, $|F_{\mathrm{new}}| = N_H$ and each term in \cref{eq:g} equals $1 - \binom{N_H-1}{m}/\binom{N_H}{m} = m/N_H$, so $g(m) = N_H(m/N_H) = m = C_{\min}(m) = C_{\max}(m)$.
+\end{proof}
+Studies should therefore report hit saturation $m/N_H$ and the floor $R_{\min}(m)$ alongside $R$.
+
+\subsection{Surrogate, Policies, and Statistical Protocol}
+All internal policies share an exact Tanimoto Gaussian process (\texttt{TanimotoGP}) on 2048 bit ECFP4 fingerprints with standardized targets and marginal likelihood updates every $4$ rounds. Alongside \texttt{Random} we evaluate $11$ core policies in four families: greedy and confidence rules (\texttt{Mean greedy}, \texttt{Prob.\ greedy}, \texttt{Prob.\ tied} with $\epsilon \in [0, 0.4]$, \texttt{UCB} with $\beta \in [0.5, 8]$), batch diversity heuristics (\texttt{Reservation} with $k \in \{1..4\}$, structural \texttt{DPP}, \texttt{qPO}, \texttt{Thompson}), the lookahead \texttt{Planner} of \citet{nguyen2023} over concave utilities and a reservation hybrid, and direct expected coverage. \Cref{app:methods} defines each rule and its remaining settings. Direct expected coverage is \texttt{ecov} ($\lambda \in [0, 100]$), which greedily maximizes $\hat{p}_x + \lambda\,\mathrm{d}C(x \mid S)$ with marginal new family gain
+\begin{equation}
+\label{eq:ecov}
+\mathrm{d}C(x \mid S) \;=\; \mathbf{1}[f_x \notin F_{\mathrm{cov}}]\,\hat{p}_x \prod_{j \in S_{f_x}}(1-\hat{p}_j),
+\end{equation}
+where $F_{\mathrm{cov}}$ holds families with a revealed hit ($y \ge \hat{\tau}$), $S_{f_x}$ holds current batch picks in $f_x$, and the product treats hit outcomes within a family as independent; \texttt{ecovi} and \texttt{ecovj} estimate the same gain from posterior draws instead (\cref{app:methods}). Unless otherwise noted, all 95\% intervals are percentile intervals over $10{,}000$ paired bootstrap resamples clustered by protein target ($31$ internal and $59$ external clusters). Internal summaries lead with the ratio of dataset means $R_{\mathrm{rom}} = \mathrm{mean}_d(\bar{C}_d)/\mathrm{mean}_d(\bar{g}_d)$ and report the mean of ratios $R_{\mathrm{mor}} = \mathrm{mean}_d(\bar{C}_d/\bar{g}_d)$ alongside it (\cref{tab:app-pareto}); external summaries lead with $R_{\mathrm{mor}}$.
+
+\section{The Yield and Allocation Frontier}
+\label{sec:phenomenon}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/fig1_framework.pdf}
+  \caption{\textbf{Yield, allocation, and their decomposition across 34 datasets $\times$ 5 seeds.} \textbf{(a)} Newly covered active families $C$ against hits $m$, with the chance curve $g(m)$ and a hit-matched true-potency oracle; the legend names the swept policies and singleton heuristics. \textbf{(b)} The same campaigns as the ratio $R=C/g(m)$, with 95\% intervals clustered by protein target. Every default rule falls below chance, and so does the oracle; only steep yield sacrifices pass $1.0$. \textbf{(c)} Exact decomposition $\Delta C = \Delta g + \Delta A$ vs.\ Random (\cref{eq:decomp}) with net $\Delta C$ (black diamonds).}
+  \label{fig:framework}
+\end{figure*}
+
+Across $2{,}040$ core campaigns and $7{,}650$ parameter sweeps, discovery policies trace a sharp tradeoff between hit yield and scaffold allocation (\cref{fig:framework}; \cref{tab:app-pareto}). Random selection matches chance ($m=10.71$ hits, $C=3.10$ families, $R=0.978$ $[0.919, 1.040]$), whereas every default policy falls below unity. \texttt{Mean greedy} recovers $47.40$ hits across only $2.47$ active families ($R=0.258$ $[0.209, 0.307]$). This is not a floor effect. The $100$ seed compounds already open most hit-bearing families, leaving a median $68$ pool hits inside them against the $48$ a campaign recovers, so nothing compels it to open a new one: the floor of \cref{eq:bounds} is exactly $0$ on $22$ of $34$ datasets and averages $0.050$ for \texttt{Mean greedy} (\cref{tab:app-floor}). Benchmarks seeded with two compounds leave almost nothing pre-opened and carry far higher floors (\cref{sec:external}). Standard diversity heuristics help only partially, climbing from \texttt{Reservation} at $0.284$ through \texttt{DPP}, \texttt{qPO} and \texttt{Planner} to \texttt{Thompson} at $0.606$, every one of them short of chance (\cref{tab:app-pareto}). As shown in \cref{fig:framework}c, these policies open more raw families than \texttt{Random} only when yield gains ($\Delta g$) outweigh negative allocation residuals ($\Delta A$).
+
+This low coverage does not arise because potent hits cluster natively. An ideal potency oracle matching exact hit count $m$ (\cref{tab:app-oracle}, left) reaches $R_{\mathrm{pot}} = 0.826$ $[0.776, 0.878]$ at $47.40$ hits, so \texttt{Mean greedy} opens $0.312\times$ the families the oracle does, with \texttt{Thompson} ($0.765\times$) and \texttt{Planner} ($0.611\times$) also far behind. Ranking on potency alone therefore accounts for $0.174$ of \texttt{Mean greedy}'s $0.742$ shortfall below chance; the other $77\%$ does not follow from optimizing potency. Comparing policies at matched milestones $m^* \in \{10, 20, 30\}$ removes hit-count differences altogether, and the ranking survives ($R=0.146$ $[0.113, 0.180]$ for \texttt{Mean greedy} against $0.586$ for \texttt{Thompson} at $m^*=20$; \cref{tab:app-oracle}, right).
+
+Optimizing expected coverage passes chance only at steep hit cost (45-policy Pareto frontier starred in \cref{tab:app-pareto}). Analytic \texttt{ecov} ($\lambda=4$) reaches $R=0.914$ $[0.807, 1.031]$ across $7.13$ families, giving up $10.5$ hits against \texttt{Mean greedy} ($36.86$ vs.\ $47.40$). Crossing $R=1$ costs more. Seven of the $45$ configurations manage it, through candidate shortlist subsampling (\texttt{ecovi}/\texttt{ecovj}) or heavy diversity weights (\texttt{Prob.\ tied} $\epsilon=0.4$, \texttt{ecov} $\lambda \ge 8$, \texttt{UCB} $\beta=8$), and none recovers more than $30.30$ hits against the $47.40$ of \texttt{Mean greedy}.
+
+Two structural controls confirm partition invariance. Concentration is virtually identical on MoleculeACE Butina clusters (\texttt{Mean greedy} $R=0.258$) and on RetroDMTA chemist series with temporal seeds ($0.262$; \cref{tab:app-strat}, left). Fixed-trajectory Bemis and Murcko rescoring preserves hit counts and still leaves every heuristic below chance, from $0.652$ $[0.617, 0.688]$ for \texttt{Mean greedy} to $0.947$ for \texttt{ecov} $\lambda=20$, against $1.006$ for \texttt{Random} (\cref{tab:app-strat}, right). Rerunning family-aware rules under Murcko partitions lifts coverage ($\lambda=4$: $0.990$; $\lambda=20$: $1.113$).
+
+\section{Controlled Mechanism Investigation}
+\label{sec:mechanism}
+
+\subsection{Additive Synthetic Error Does Not Induce Concentration}
+The simplest explanation for that frontier is noisy prediction. We test it under frozen seed thresholds $\hat{\tau}_{\mathrm{seed}}$, asking whether prediction noise or within-family error correlation drives concentration, by substituting an additive synthetic surrogate $\mu_i = y_i + \phi s_y(\sqrt{\rho}\,\eta_{f_i} + \sqrt{1-\rho}\,\varepsilon_i)$ and $\sigma_i = \phi s_y$, where $s_y = \mathrm{sd}(y)$ and $\eta_f,\varepsilon_i \stackrel{\mathrm{i.i.d.}}{\sim} \mathcal{N}(0,1)$. This enforces a calibrated forward residual variance law $e_i = \mu_i - y_i \sim \mathcal{N}(0,\sigma_i^2)$ with within-family correlation $\mathrm{Corr}(e_i,e_j) = \rho\,\mathbf{1}[f_i=f_j]$ ($i \ne j$) rather than a conditioned posterior. Across a $7\times 5$ grid ($\phi \in [0.03125, 2.0]$, $\rho \in [0, 1]$; \cref{tab:app-fidelity}), standardized-$z$ scoring makes \texttt{Prob.\ greedy} identical to \texttt{Mean greedy} in every cell ($R \in [0.938, 1.190]$ vs.\ $0.258$ and $0.283$ real GP), while \texttt{ecov} ($\lambda=4$) stays in $1.317\text{--}2.843$ (vs.\ $1.183$). Adding within-family correlation ($\rho=1$ vs.\ $0$) raises greedy coverage ($+0.007$ to $+0.310$ paired $\Delta R_{\mathrm{mor}}$) as shared noise lifts unseen families. Swapping that forward law for a conditioned GP posterior over the same grid changes nothing: the lowest ratio in $70$ cells is $0.939$, against $0.258$ and $0.283$ for the real GP (\cref{tab:app-fidelity}).
+
+\subsection{Tail Selection Theory, Calibration, and Dispersion Compression}
+To locate the source of concentration, we inspect how the real GP scores \emph{familiar} ($\ge 1$ assayed compound) vs.\ \emph{unfamiliar} ($0$ assayed compounds) families across rounds. Under this consistent split (\cref{tab:app-calib}, top), unfamiliar candidates show positive average bias pool-wide ($+0.294$ vs.\ $-0.034$ across $4.60\text{M}$ evaluations) and in batches ($+0.120$ vs.\ $+0.007$), with slightly tighter dispersion ($\mathrm{sd}(z)=1.093$ vs.\ $1.137$ pool-wide, $90\%$ cov.\ $0.859$ vs.\ $0.878$; $1.132$ vs.\ $1.335$ in batches). Splitting further into three family states (\cref{app:methods}), both states without a revealed hit thin out in the top $5\%$ tail: never-assayed families fall from $22.6\%$ of the pool to $4.7\%$ of the tail, and assayed miss-only families from $41.6\%$ to $13.3\%$, while prior-hit families climb from $35.8\%$ to $82.0\%$. Assayed miss-only ($59.3\%$) and never-assayed ($40.7\%$) families furnish all $420$ new openings, so tail exclusion tracks the absence of a revealed hit rather than the absence of assay data alone. Because familiar series already hold hits while unfamiliar predictions revert toward the prior mean, unfamiliar scores have a lower mean ($\bar{\mu}_u - \bar{\mu}_f = -0.223$) and narrower spread ($\mathrm{sd}_u/\mathrm{sd}_f = 0.597$ $[0.559, 0.637]$, $32$ datasets). That familiar stratum mixes prior-hit and miss-only series, so part of $\mathrm{sd}_f$ is separation between them rather than spread within either. A law of total variance decomposition (\cref{tab:app-threestate}; $31$ datasets carrying all three states) assigns $34.3\%$ of familiar variance to that separation, lifting the compression ratio from $0.602$ to $0.742$ $[0.708, 0.777]$, still well below parity. The channels then come apart: never-assayed series are displaced ($-0.696$ against prior-hit) and compressed ($0.862$ $[0.806, 0.927]$), whereas miss-only series are \emph{more} dispersed ($1.241$ $[1.128, 1.381]$) and lose the tail to displacement alone ($-0.806$, the lowest mean of any state). A revealed miss thus pushes a series below one never assayed, and miss-only families supply $59.3\%$ of new openings. \Cref{prop:tail} therefore covers the never-assayed component, where it binds harder ($\gamma=0.862$, $\Delta_m$ rising $0.341 \to 1.448$); its $\gamma \le 1$ hypothesis fails for miss-only series.
+
+Gaussian tail analysis explains why compressed spread $\gamma = s_u/s_f < 1$ suppresses unfamiliar selection and how variance scaling ($\sigma_u = \tau_\sigma \sigma_f$) interacts with each rule (\cref{app:prop-proof}):
+\begin{proposition}[Upper tail exceedance under stratum compression]
+\label{prop:tail}
+Suppose posterior means follow $\mu \mid g \sim \mathcal{N}(m_g, s_g^2)$ for $g \in \{f, u\}$ with $s_f > 0$, spread ratio $\gamma = s_u/s_f \in (0, 1]$, and normalized mean gap $\Delta_m = (m_f - m_u)/s_f \ge 0$, while within-stratum uncertainties are constants satisfying $\sigma_u = \tau_\sigma \sigma_f > 0$. Write $P_g(T)$ for the probability that a stratum-$g$ score exceeds an upper tail cutoff $T$:
+\begin{enumerate}
+  \item Under \texttt{Mean greedy}, writing $z_f = (T - m_f)/s_f$ and letting $z_f \to \infty$, the unfamiliar-to-familiar exceedance-probability ratio decays faster than exponentially as $\gamma$ shrinks:
+  \begin{multline*}
+  \frac{P_u(T)}{P_f(T)} \;\asymp\; \frac{\gamma}{1 + \Delta_m/z_f} \\
+  \times \exp\!\left(-\frac{z_f^2}{2}\!\left(\frac{1}{\gamma^2}-1\right) - \frac{\Delta_m z_f}{\gamma^2} - \frac{\Delta_m^2}{2\gamma^2}\right).
+  \end{multline*}
+  \item Under linear \texttt{UCB} ($\mu + \beta \sigma_g$), inflating $\tau_\sigma$ shifts the effective unfamiliar mean upward by $\beta(\tau_\sigma - 1)\sigma_f$ ($\Delta_m$ drops by $\beta(\tau_\sigma - 1)\sigma_f/s_f$); at any fixed finite score cutoff $T$ with $\beta > 0$ and $\sigma_f$ held fixed, $P_u(T) \to 1$ monotonically so $P_u(T)/P_f(T) \to 1/P_f(T) > 1$ as $\tau_\sigma \to \infty$.
+  \item Under \texttt{Probability greedy} ($\hat{p}_x = \Phi((\mu(x) - \hat{\tau})/\sigma_g)$), candidate ordering obeys a hard threshold ceiling: for $\mu_u < \hat{\tau} < \mu_f$, $\hat{p}_u < \lim_{\tau_\sigma\to\infty}\hat{p}_u = \tfrac{1}{2} < \hat{p}_f$ for all finite $\tau_\sigma > 0$, curbing variance inflation relative to \texttt{UCB} or \texttt{Thompson}.
+\end{enumerate}
+\end{proposition}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/fig3_mechanism.pdf}
+  \caption{\textbf{Dispersion compression contributes to concentration, while spread and variance interventions diverge (\cref{prop:tail}).} \textbf{(a)} Shrinking synthetic unfamiliar spread ($\gamma: 1.0 \to 0.25$) collapses $R$ across greedy and \texttt{ecov} ($2.357 \to 1.047$). \textbf{(b)} Equalizing real GP spreads ($\alpha: 0 \to 1$) lifts every policy. \textbf{(c)} Scaling unfamiliar real GP $\sigma_u$ ($\tau_\sigma: 1 \to 3$) pushes \texttt{UCB}, \texttt{Thompson}, and \texttt{ecov} past $1.0$ while \texttt{Prob.\ greedy} remains below chance ($0.783$ at $\tau_\sigma=3$).}
+  \label{fig:mechanism}
+\end{figure*}
+
+\subsection{Causal Interventions Across Policies}
+Three closed loop interventions test \cref{prop:tail} (\cref{fig:mechanism}; \cref{tab:app-calib}, bottom).
+\textbf{Synthetic spread compression ($\gamma$):} Shrinking unfamiliar spread ($\gamma \in \{1.0, 0.75, 0.5, 0.25\}$) in our additive surrogate ($\phi=0.5, \rho=0$) collapses $R$ under greedy rules ($0.954 \to 0.490$) and cuts \texttt{ecov} ($\lambda=4$) in half ($2.357 \to 1.047$; \cref{fig:mechanism}a).
+\textbf{Spread equalization ($\alpha$) and post hoc limits:} Conversely, when both strata $g \in \{\mathrm{fam}, \mathrm{unf}\}$ hold $\ge 20$ candidates in the real GP with mean $m_g$ and std $s_g$, we rescale toward $m_{\mathrm{ref}} = \tfrac{1}{2}(m_{\mathrm{fam}} + m_{\mathrm{unf}})$ and $s_{\mathrm{ref}} = \tfrac{1}{2}(s_{\mathrm{fam}} + s_{\mathrm{unf}})$ ($\tilde{s}_g = \max(s_g, 0.05)$):
+\begin{equation}
+\label{eq:rescale}
+a(x) = m_g + \beta(m_{\mathrm{ref}} - m_g) + \bigl(\mu(x) - m_g\bigr)\bigl(s_{\mathrm{ref}}/\tilde{s}_g\bigr)^{\alpha}.
+\end{equation}
+At fixed means ($\beta=0$), raising $\alpha: 0 \to 1$ lifts every policy (\cref{fig:mechanism}b): \texttt{Mean greedy} rises from $0.258$ to $0.378$ at a cost of $0.41$ hits, \texttt{Thompson} from $0.606$ to $0.851$, and \texttt{ecov} from $0.914$ to $1.697$. Since \cref{eq:rescale} is affine within each stratum, within-stratum rankings stay unchanged. Tuning $(\alpha,\beta) \in [0,1]^2$ on $18$ development datasets and testing on $16$ protein-disjoint datasets (\cref{tab:app-rescale}) shows mean shifts alone ($\alpha=0,\beta=1$) leave coverage flat ($0.297$ vs.\ $0.295$), while joint rescaling ($\alpha=1,\beta=1$) loses $9.60$ hits for $R=0.552$, trailing a novelty bonus ($b=1.0$: $0.561$ at $43.05$ hits): stretching predictions admits unfamiliar candidates but cannot rank their hits.
+\textbf{Variance scaling ($\tau_\sigma$):} Scaling $\sigma_u \leftarrow \tau_\sigma \sigma_u$ up to $\tau_\sigma=3.0$ (\cref{fig:mechanism}c) lifts \texttt{UCB} ($1.236$), \texttt{Thompson} ($1.504$), and \texttt{ecov} ($1.862$) above chance at steep hit cost ($-17.7$ to $-25.7$), whereas \texttt{Prob.\ greedy} climbs only to $0.783$ and stays below chance, consistent with the ordering ceiling of \cref{prop:tail} for unfamiliar candidates scoring below $\hat{\tau}$.
+
+\section{Predictive Generalization and the Ranking Deficit}
+\label{sec:generalisation}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/fig4_generalization.pdf}
+  \caption{\textbf{Tail exclusion persists across competent surrogates and traces to an unfamiliar ranking deficit.} Dashed line ($1.0$) marks unfamiliar/familiar parity. \textbf{(a)} Top $5\%$ tail share divided by pool share across four surrogates clearing $\ge 85\%$ of GP hit yield. \textbf{(b)} On $3{,}355$ matched GP decision states, precision@5 halves across all models while true hit prevalence differs far less. \textbf{(c)} Six representations and kernels fail to close the deficit.}
+  \label{fig:generalization}
+\end{figure*}
+
+\subsection{Competent Surrogates and Fixed State Counterfactuals}
+Those interventions all act on one surrogate. Unfamiliar compression generalizes across model families: under matched seeds, \texttt{Mean greedy}, and four-round refits (\cref{fig:generalization}a; \cref{tab:app-surrogates}), four surrogates clear our $85\%$ GP yield floor, the three non-GP models landing between $85.9\%$ and $95.1\%$ of \texttt{TanimotoGP}'s hit yield (\cref{tab:app-surrogates}). All four compress unfamiliar spread ($\mathrm{sd}_u/\mathrm{sd}_f \in [0.584, 0.728]$) with negative mean gaps, cutting top-$5\%$ tail share to $0.208\text{--}0.304\times$ of pool share and concentrating coverage ($R \in [0.253, 0.299]$); the two-Gaussian model behind \cref{prop:tail} predicts depletion of the same order while undershooting it ($0.132\text{--}0.269\times$ predicted; \cref{tab:app-surrogates}, top).
+
+We then evaluate all four models on $3{,}355$ matched states along GP \texttt{Mean greedy} rollouts ($\ge 5$ remaining candidates per stratum, $34$ sets; \cref{fig:generalization}b; \cref{tab:app-surrogates}, bottom). True hit prevalence sits near parity, $0.805\times$ $[0.610, 1.032]$. Precision@5, the share of a stratum's five highest scored candidates that are true hits, does not: across all four models it falls to $0.463\text{--}0.533\times$ familiar (\cref{tab:app-surrogates}, bottom). Every model ranks unfamiliar candidates worse where hits are about as common. Opportunity checks rule out pool-size and scarcity artifacts: requiring $\ge 5$ hits per stratum, equalizing stratum pool size, and replicating on $3{,}188$ \texttt{Thompson} states all leave the ratio between $0.332\times$ and $0.680\times$, every interval below parity (\cref{tab:app-surrogates}).
+
+\subsection{Multiround Value of Information and Representations}
+Those are single decisions. Across whole campaigns, targeted exploration pays off on greedy baselines (\cref{tab:app-voi}). Replacing one \texttt{Mean greedy} batch at $r \in \{0, 5, 10\}$ with top-5 unfamiliar picks costs $1.07\text{--}1.71$ hits at once and opens $+0.76\text{--}0.84$ series. By round 20 most of that loss is back: the net is $-0.36$ to $-0.10$ hits with CIs spanning zero, and $+0.26\text{--}0.56$ series remain. A policy that already explores gains nothing, since on \texttt{ecov} ($\lambda=4$) an extra batch at $r=10$ loses $-0.69$ $[-1.05, -0.37]$ hits.
+
+Learned embeddings and descriptors also fail to close the ranking gap. We cross ECFP4 against pretrained 512d Mol-JEPA \citep{rottach2026}, and Tanimoto or cosine against RBF kernels, adding RDKit+RBF and a fused Morgan+Mol-JEPA kernel (\cref{fig:generalization}c; \cref{tab:app-reps}). Fixed GP unfamiliar precision@5 stays near half familiar throughout, $0.460\text{--}0.504\times$ against $0.475\times$ for Morgan+Tanimoto, with paired point differences of $[-0.015, +0.029]$. The widest interval, $[-0.068, +0.148]$, belongs to Mol-JEPA+Cosine, whose unfamiliar and familiar precision fall in step, leaving the ratio flat. Campaigns stay concentrated under every representation ($R \in [0.268, 0.364]$).
+
+\section{External Confirmation Across Benchmarks}
+\label{sec:external}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/c1_confirmation.pdf}
+  \caption{\textbf{External confirmation on 1,422 ActiveDelta campaigns across 79 unseen targets (59 clusters, 10,000 resamples).} \textbf{(a)} Allocation $R$ at $B=200$ vs.\ Random ($0.994$). \textbf{(b)} Decomposition $\Delta C = \Delta g + \Delta A$ links raw scaffold gains to hit yield ($\Delta g$). \textbf{(c)} Early slices ($B=20..200$) show strong early concentration ($0.751\text{--}0.840$ at $B=40$) rising toward $1.0$ under saturation.}
+  \label{fig:external}
+\end{figure*}
+
+\subsection{Frozen-Protocol Archived ActiveDelta Reanalysis}
+Every result so far rests on our own campaigns. Archived ActiveDelta trajectories \citep{activedelta2024} test independent pipelines (Chemprop \citep{yang2019}, XGBoost \citep{chen2016}, Random Forest; $B=200$ picks after 2 seeds) across $79$ protein-disjoint targets ($1{,}422$ runs; \cref{tab:benchmarks,app:methods}). At $B=200$ (\cref{fig:external}a; \cref{tab:app-external}, top), Random sits at chance ($R=0.994$ $[0.981, 1.007]$) while all three learned baselines concentrate below unity ($0.941\text{--}0.951$), each reaching the Holm-adjusted resampling floor $p = 6/10{,}001 = 0.0006$ over the three conventional-policy tests. ActiveDelta pairing shifts conditional allocation by no detectable amount ($\Delta R = +0.007$ $[-0.017, +0.027]$ for AD-Chemprop; $+0.005$ $[-0.005, +0.016]$ for AD-XGBoost), and exact decomposition (\cref{fig:external}b; \cref{tab:app-external}, bottom) traces AD-Chemprop's $+5.85$ extra active scaffolds entirely to hit yield ($\Delta g = +5.87$, $\Delta A = -0.02$). Random also exposes unadjusted confounds: lowest hits ($19.47$) and active scaffolds ($14.06$), yet highest total hits-plus-misses scaffolds ($113.03$ vs.\ $102.83\text{--}108.36$).
+
+\subsection{Early Round Trajectories and Hit Saturation}
+Full-budget ActiveDelta ratios ($0.941\text{--}0.956$) reflect late-round hit saturation: by $B=200$, campaigns sample a median $55.2\%$ of pools and $80.0\text{--}88.4\%$ of all hits ($18.0\%$ exhaust $m=N_H$, forcing $R=1.000$ by \cref{prop:sat}), and the attainment floor rises with it to a median $0.901$ (\cref{tab:app-extfloor}). Early slices (\cref{fig:external}c; \cref{tab:app-early}, left) expose sharper concentration before saturation: at $B=40$ ($11.1\%$ pool, $23.8\text{--}29.1\%$ hit saturation), Random holds chance ($0.993$) while all five learned arms drop below unity ($0.751\text{--}0.840$), the three conventional policies again at the Holm-adjusted resampling floor ($p=0.0006$). Grouping by saturation (\cref{tab:app-early}, right) traces $R$ from $0.804$ $[0.724, 0.872]$ ($30\text{--}50\%$ sat.) to $0.969$ $[0.960, 0.977]$ ($>85\%$). Pool power audits (\cref{tab:app-power}) likewise show small GLARE pools lack dynamic range (Enamine50k Murcko $R_{\min}$ already reaches $0.874$ by $m=200$ of $500$ pool hits), whereas LIT-PCBA ALDH1 preserves headroom ($R_{\min}=0.010\text{--}0.041$).
+
+\subsection{Reinforcement Learning Stress Test (GLARE on ALDH1)}
+We also run a policy live: on the $100{,}000$-compound ALDH1 screen ($64$ seeds + $936$ picks), we evaluate GLARE \citep{chen2025glare}, a 10-GIN GRPO policy whose reward weights false-positive attribution under KL anchoring with no diversity term (\cref{app:methods}), alongside greedy and random selection ($n=4$ confirmatory seeds, $n=5$ pooled sensitivity; \cref{tab:app-glare}). Across those confirmatory seeds (paired $t$ intervals), GLARE and greedy recover about $7\times$ the hits Random does, and Random itself sits at chance ($R=1.005$ Murcko; $1.004$ Butina). Both still concentrate under Murcko scaffolds: GLARE reaches $R=0.769$ $[0.677, 0.862]$ with $A=-71.81$, greedy $0.788$ $[0.746, 0.829]$, and the two are indistinguishable (paired $\Delta R=-0.018$ $[-0.083, +0.047]$). Under Butina $0.4$ clusters both fall into the internal GP range, $0.349$ against $0.330$ ($n=5$: $0.775$ Murcko, $0.358$ Butina). GLARE's $+263.71$ Murcko yield gain therefore arrives with a $-71.96$ allocation deficit, netting $+191.75$ (Butina $+53.00$; \cref{tab:app-glare}).
+
+\section{Discussion and Conclusion}
+\label{sec:discussion}
+
+\textbf{Relation to prior work.} Conditioning scaffold coverage on realized hit count connects individual rarefaction \citep{hurlbert1971} and hit cluster counting \citep{alnammi2023} to classic chemotype enrichment bias \citep{mackey2009,riniker2013}, empirical Bayes shrinkage under unequal variances \citep{lin2006,zhou2016,stephens2017,gu2022,gu2023}, and QSAR applicability domain limits \citep{sahigara2012,toplak2014,aniceto2016,muratov2020,imrie2021}.
+
+\textbf{Limitations.} Published ActiveDelta and GLARE logs omit unchosen scores, leaving external fixed-state audits open. Our campaigns span $4.99\%$ to $10\%$ hit rates. We audited two rarer LIT-PCBA screens and did not run them: \texttt{PKM2} and \texttt{VDR} hold $223$ and $239$ hits in a $100{,}000$-compound pool, and $81\text{--}93\%$ of their hit-bearing scaffolds hold a single hit, so $C_{\min}$ and $C_{\max}$ both approach $m$ and $R$ sits near $1$ whatever a policy does (\cref{tab:app-power}). Below $1\%$ the diagnostic needs far more absolute hits, or a coarser family definition whose chemical validity must be established separately. Mol-JEPA and ensemble runs use frozen embeddings. The diagnostic says which campaigns concentrate, not which unhit series to open next: inside the unfamiliar stratum the surrogate enriches hits $2.4$ to $3.0\times$ over base rate against $4.2$ to $5.0\times$ when familiar, a gap we measure but cannot explain. Finally, $g(m)$ and $R_{\min}$ need complete pool labels and family partitions.
+
+\textbf{Practical recommendations.} Four checks. Report $R=C/g(m)$ and confirm Random sits near $1.0$; separate yield from allocation via $\Delta C = \Delta g + \Delta A$; report saturation $m/N_H$ and the floor $R_{\min}$ beside $R$; and measure unfamiliar precision@5 and score dispersion whenever $R<1$.
+\section*{AI Use Statement}
+AI assistance was used for code auditing, verification scripts, and manuscript editing and formatting. All experimental designs, statistical tests, numerical outputs, and scientific claims were verified directly by the authors against stored campaign records.
+
+\section*{Impact Statement}
+This work improves evaluation methodology and mechanistic diagnosis for machine learning in molecular discovery. We foresee no direct negative societal impacts beyond standard responsible practice in early stage computational chemistry.
+
+\bibliography{refs}
+\bibliographystyle{icml2027}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% APPENDIX
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newpage
+\appendix
+\onecolumn
+\setcounter{table}{0}
+\renewcommand{\thetable}{A\arabic{table}}
+
+\section{Complete Experimental, Theoretical, and Protocol Specifications}
+\label{app:methods}
+
+\subsection{Datasets, Preprocessing, and Censoring Ablation}
+The primary benchmark contains $34$ datasets across $31$ distinct proteins (three targets appear twice and are clustered together in every bootstrap: Factor Xa [\texttt{FXA}, \texttt{CHEMBL244\_Ki}], PPAR $\delta$ [\texttt{PPARD}, \texttt{CHEMBL3979\_EC50}], and $\kappa$ opioid [\texttt{CHEMBL237\_Ki}, \texttt{CHEMBL237\_EC50}]):
+\begin{itemize}
+  \item \textbf{MoleculeACE (30 datasets):} Extracted from \citet{vantilborg2022} ($23$ $K_i$, $7$ $\mathrm{EC}_{50}$ potency assays), with uniform random initial seeds ($|S_0|=100$, $s \in \{0..4\}$) and deterministic Taylor and Butina $0.4$ clusters \citep{butina1999} on 2048 bit ECFP4 fingerprints.
+  \item \textbf{RetroDMTA (4 datasets):} Public Sanofi campaigns \citep{mas2026} (\texttt{FXA}, \texttt{MMP8}, \texttt{PPARD}, \texttt{RENIN}) with medicinal chemist series labels (\texttt{SERIES\_ID}) and chronological earliest 100 seeds.
+\end{itemize}
+Campaigns spend $B=100$ acquisitions ($b=5$, 20 rounds) from pools $|U_0|=288\text{--}3{,}557$ (median $941.5$). Compounds at repeated assay detection floors ($\ge \max(10, 0.05n)$ identical minima) stay purchasable in $U_0$ but are withheld from surrogate training when $\ge 8$ uncensored training samples exist. An explicit censoring ablation on \texttt{MMP8} ($113/430$ assays pinned at $\mathrm{pIC}_{50}=4.0$) leaves $g(m)=1.000$ ($C=1$, $R=1.000$) invariant across every arm, policy, and seed while masking lowers mean hit yield across \texttt{Mean greedy} ($25.0 \to 17.0$), \texttt{Thompson} ($22.8 \to 20.8$), and \texttt{ecov} $\lambda=4$ ($26.0 \to 23.0$) (\cref{tab:app-voi}, bottom).
+
+\subsection{Surrogate Models and Unconfounded Representations}
+\begin{itemize}
+  \item \textbf{TanimotoGP:} Exact GP regression using $K(x,x') = \exp(\theta_s) K_{\mathrm{Tan}}(x,x') + (\exp(\theta_n) + 10^{-6})\delta_{xx'}$ on standardized revealed targets $y$, re-conditioning on every newly acquired round with L-BFGS-B hyperparameter optimization every $4$ rounds ($r \bmod 4 = 0$). Joint posterior sampling caps candidate matrices at $1{,}000$ random remaining points when $|U_t| > 1{,}000$. Across the $3{,}400$ states along GP \texttt{Mean greedy} rollouts, the three-state family split partitions remaining compounds into prior-hit (at least one revealed hit), assayed miss-only (sampled misses only), and never-assayed ($0$ assayed compounds) families.
+  \item \textbf{Competent alternative surrogates (\cref{sec:generalisation}):} Unlike \texttt{TanimotoGP}, which re-conditions on every round between $4$-round hyperparameter optimizations, alternative surrogates refit on revealed labels every $4$ rounds ($r \bmod 4 = 0$) and score remaining pool compounds from cached predictions. \textbf{Random Forest}: 60 trees, min leaf size 2. \textbf{GBDT}: three seed ensemble of stochastic gradient boosted trees (\texttt{n\_estimators=120}, \texttt{max\_depth=4}, \texttt{learning\_rate=0.06}, \texttt{subsample=0.8}, \texttt{max\_features=0.25}). \textbf{Deep Ensemble}: three seed PyTorch MLP (\texttt{(128, 64)}, LayerNorm, ReLU, dropout $0.15$) trained for 45 AdamW steps (\texttt{lr=3.5e-3}, weight decay $10^{-2}$) on standardized revealed targets $y$. For completeness, unstandardized scikit-learn MLPs tested earlier reached only $39.05$ (\texttt{(64,)}) and $35.61$ (\texttt{(256,128)}) hits, missing the $85\%$ competence floor ($40.29$ hits), because predicting raw uncentered potencies induced severe downward mean shifts ($-1.28$ and $-1.17$ units) despite $\mathrm{sd}_u/\mathrm{sd}_f > 1.1$. Standardizing targets restores neural competence ($>$90\% GP yield).
+  \item \textbf{Representations (\cref{sec:generalisation}):} Six combinations crossing features and kernels on identical GP inference: Morgan ECFP4 + Tanimoto, Morgan ECFP4 + median lengthscale RBF, standardized clipped RDKit descriptors ($[-5,5]$) + RBF, pretrained 512 dimensional Mol-JEPA embeddings \citep{rottach2026} + cosine, Mol-JEPA + RBF, and equal Morgan+Mol-JEPA kernel $0.5(K_{\mathrm{Tan}}+K_{\mathrm{cos}})$.
+\end{itemize}
+
+\subsection{Acquisition Policies}
+Policies pick batch $S$ of size $b=5$ from remaining candidates $U_t$: (1) \textbf{Random}; (2) \textbf{Mean greedy} ($\mu_x$); (3) \textbf{Probability greedy} ($\hat{p}_x = \Phi((\mu_x-\hat{\tau})/\sigma_x)$); (4) \textbf{Prob.\ tied} (maximizes $\hat{p}_x$ first on uncovered families inside $\hat{p}_x \ge \max \hat{p} - \epsilon$); (5) \textbf{UCB} ($\mu_x + \beta\sigma_x$); (6) \textbf{Reservation} (reserves UCB uncovered picks up to $k$ series beyond seed); (7) \textbf{DPP} (greedy log determinant over top 200 UCB set with $q_x=\exp(\alpha z_x)$); (8) \textbf{qPO} (64 joint draws maximizing opt inclusion); (9) \textbf{Planner} (adapting the concave family-utility lookahead of \citet{nguyen2023}; 20 proposed batches, 8 fantasies, 256 immediate draws under concave family utilities $\mathrm{linear}, \log, \sqrt{\cdot}, \mathrm{indicator}$); (10) \textbf{Thompson} (5 joint draws); (11) \textbf{ecov} and \textbf{ecovi} (\cref{eq:ecov}), and \textbf{ecovj} (\cref{eq:ecov} with the independent product replaced by its joint posterior-draw estimate).
+
+\subsection{Proof of \cref{prop:tail} (Upper Tail Exceedance Ratios)}
+\label{app:prop-proof}
+\begin{proof}
+Consider a large upper tail threshold $T$ on acquisition score.
+\textbf{(1) Mean greedy:} Candidate $x$ is selected only if $\mu(x) \ge T$. Since $\mu \mid g \sim \mathcal{N}(m_g, s_g^2)$ with $s_u = \gamma s_f$ and $m_f - m_u = \Delta_m s_f$, the exceedance probability in stratum $f$ is $P_f(T) = \bar{\Phi}(z_f)$ with $z_f = (T - m_f)/s_f$, while in stratum $u$ it is $P_u(T) = \bar{\Phi}(z_u)$ with $z_u = (T - m_u)/(\gamma s_f) = (z_f + \Delta_m)/\gamma$. As $z_f \to \infty$ (with $\gamma \in (0,1]$ and $\Delta_m \ge 0$), $z_u \ge z_f \to \infty$. Applying Mill's ratio $\bar{\Phi}(z) = \frac{1}{\sqrt{2\pi}z}e^{-z^2/2}(1 + O(z^{-2}))$ to both numerator and denominator gives
+\[
+\frac{P_u(T)}{P_f(T)}
+\;=\; \frac{z_f}{z_u}\exp\!\left(-\frac{z_u^2 - z_f^2}{2}\right)\bigl(1 + O(z_f^{-2})\bigr)
+\;=\; \frac{\gamma}{1 + \Delta_m/z_f}\exp\!\left(-\frac{z_f^2}{2}\!\left(\frac{1}{\gamma^2}-1\right) - \frac{\Delta_m z_f}{\gamma^2} - \frac{\Delta_m^2}{2\gamma^2}\right)\bigl(1 + O(z_f^{-2})\bigr).
+\]
+Hence when $\gamma < 1$, compression suppresses the exceedance ratio $P_u(T)/P_f(T)$ via the quadratic $-z_f^2(\gamma^{-2}-1)/2$ exponent even at zero mean gap ($\Delta_m=0$). By contrast, equalizing means ($\Delta_m \to 0$) leaves the dominant quadratic $\gamma^{-2}-1$ compression intact.
+
+\textbf{(2) Linear UCB:} Scoring $\mu(x) + \beta \sigma_g$ adds $\beta \tau_\sigma \sigma_f$ to unfamiliar scores and $\beta \sigma_f$ to familiar scores, shifting the effective unfamiliar mean to $m_u + \beta(\tau_\sigma - 1)\sigma_f$ and replacing $\Delta_m$ by $\Delta_m - \beta(\tau_\sigma - 1)\sigma_f/s_f$. For a fixed finite UCB score cutoff $T$ with $\beta, \sigma_f > 0$, the familiar standardized cutoff $(T - m_f - \beta\sigma_f)/s_f$ stays constant while the unfamiliar one $(T - m_u - \beta\tau_\sigma\sigma_f)/s_u \to -\infty$, so $P_u(T) \to 1$ monotonically as $\tau_\sigma \to \infty$ and $P_u(T)/P_f(T) \to 1/P_f(T) > 1$.
+
+\textbf{(3) Probability greedy:} Maximizing $\hat{p}_x = \Phi((\mu(x)-\hat{\tau})/\sigma_g)$ is equivalent to selecting on the cutoff rule $\hat{p}_x \ge p_T$. Let $T = \hat{\tau} + \sigma_f \Phi^{-1}(p_T)$ denote the induced cutoff in familiar $\mu$. Whenever selected familiar candidates sit above the hit threshold ($T > \hat{\tau}$, i.e.\ $p_T > \tfrac{1}{2}$), any unfamiliar candidate with $\mu_u < \hat{\tau}$ satisfies $\hat{p}_u = \Phi((\mu_u - \hat{\tau})/(\tau_\sigma \sigma_f)) < \tfrac{1}{2} < p_T$ for every finite $\tau_\sigma > 0$, rising monotonically toward $\lim_{\tau_\sigma\to\infty}\hat{p}_u = \tfrac{1}{2}$ without ever overtaking familiar candidates above the threshold. Linear UCB ($\beta\sigma$) and unclipped posterior draws ($\mu + \tau_\sigma \sigma \varepsilon$) face no $\tfrac{1}{2}$ ceiling, whereas Probability greedy retains the $\hat{p}_u < \tfrac{1}{2}$ ordering ceiling for below-threshold unfamiliar candidates.
+\end{proof}
+
+\subsection{External ActiveDelta and GLARE Protocols and Pool Power Audit}
+Archived ActiveDelta records \citep{activedelta2024} were evaluated under a frozen local repository protocol (\texttt{artifacts/c1/preregistration.md}; $79$ datasets disjoint by protein, $59$ protein clusters, $\lfloor n/10 \rfloor$ hits, Murcko scaffolds; the frozen protocol specifies $6{,}000$ resamples and we report $10{,}000$) plus $7$ frozen sensitivities (\cref{tab:app-external}, bottom) and early budget slices $B \in \{20, 40, 60, 100, 200\}$.
+
+For GLARE \citep{chen2025glare}, upstream code ran unmodified on an RTX 5070 Ti (PyTorch 2.9.1+cu128, deterministic cuBLAS/cuDNN, pinned \texttt{PYTHONHASHSEED=0}, neutrality verified across 10 trajectory checks; \texttt{Enamine50k} reproduced upstream GINE retrieval at $0.7576 \pm 0.0132$ vs.\ published $0.7424$). Inside \texttt{model.py}, GLARE's total training loss minimizes binary negative log likelihood plus anchored $L_2$ weight decay minus the GRPO objective $\lambda_{\mathrm{grpo}}\bigl[\mathrm{clip}(r_i, 1-\epsilon, 1+\epsilon)\,\hat{A}_i - \beta_{\mathrm{kl}}\,D_{\mathrm{KL}}(\hat{y}_{\mathrm{ref},i} \| \hat{y}_i)\bigr]$ with probability ratio $r_i = \tfrac{1}{2}\sum_{c\in\{0,1\}}\exp(\hat{y}_{i,c}-\hat{y}_{\mathrm{old},i,c})$. The normalized advantage $\hat{A}_i \in [0,1]$ is rescaled across each batch from $1 - (y_i - \hat{p}_i)^2 u_{\mathrm{fp},i}$ using the integrated gradient $L_1$ uncertainty weight $u_{\mathrm{fp},i} \in [0,1]$ on false positives, and no scaffold identifier or diversity penalty enters training or top probability acquisition. Pool power audits over all four tractable GLARE pools (\cref{tab:app-power}) isolate \texttt{ALDH1} as the sole benchmark combining experimental LIT-PCBA labels with wide power ($R_{\min} = 0.010\text{--}0.041$).
+
+\clearpage
+\section{Complete Numerical Tables}
+\label{app:tables}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{Full Pareto frontier across primary policies and swept parameters ($34$ datasets $\times$ $5$ seeds; 95\% CIs clustered over 31 proteins). Ratio-of-means $R_{\mathrm{rom}}$ and mean-of-ratios $R_{\mathrm{mor}}$ agree closely across policies. Stars ($^\star$) mark configurations nondominated in $(m, C)$ across the full 45-policy sweep (omitted frontier points: \texttt{ecovi}/\texttt{ecovj} $\lambda=2$, \texttt{ecov} $\lambda\in\{0.25,0.5\}$, \texttt{Prob.\ tied} $\epsilon\in\{0.02,0.1\}$, and \texttt{Reservation} $k=4$ [$m=47.44, C=3.41$, which dominates \texttt{Prob.\ greedy}]).}
+  \label{tab:app-pareto}
+  \begin{tabular}{lrrcccr}
+    \toprule
+    Policy & Hits $m$ & $C$ & $g(m)$ & $R_{\mathrm{rom}} = \bar{C}/\bar{g}$ [95\% CI] & $R_{\mathrm{mor}}$ & $A = C-g(m)$ \\
+    \midrule
+    \texttt{ecov} $\lambda=100^\star$     & 17.82 & 9.79 & 4.89 & 2.001 [1.828, 2.228] & 2.397 & $+4.90$ \\
+    \texttt{ecov} $\lambda=20^\star$      & 22.88 & 9.54 & 5.38 & 1.774 [1.658, 1.908] & 1.788 & $+4.16$ \\
+    \texttt{ecov} $\lambda=8^\star$       & 29.45 & 8.71 & 6.46 & 1.348 [1.226, 1.481] & 1.296 & $+2.25$ \\
+    \texttt{UCB} $\beta=8$                & 16.20 & 5.54 & 4.37 & 1.268 [1.175, 1.369] & 1.508 & $+1.17$ \\
+    \texttt{ecovj} $\lambda=4^\star$      & 30.30 & 8.27 & 6.72 & 1.231 [1.115, 1.366] & 1.220 & $+1.55$ \\
+    \texttt{ecovi} $\lambda=4$            & 29.88 & 8.14 & 6.66 & 1.223 [1.107, 1.356] & 1.234 & $+1.49$ \\
+    \texttt{Prob.\ tied} $\epsilon=0.4$   & 29.64 & 7.92 & 7.12 & 1.113 [0.989, 1.266] & 1.327 & $+0.81$ \\
+    Random                                & 10.71 & 3.10 & 3.17 & 0.978 [0.919, 1.040] & 0.994 & $-0.07$ \\
+    \texttt{ecov} $\lambda=4^\star$       & 36.86 & 7.13 & 7.80 & 0.914 [0.807, 1.031] & 0.909 & $-0.67$ \\
+    Planner (indicator)                   & 29.90 & 6.04 & 6.80 & 0.888 [0.827, 0.954] & 0.883 & $-0.76$ \\
+    \texttt{Prob.\ tied} $\epsilon=0.25^\star$ & 37.68 & 6.77 & 8.28 & 0.818 [0.736, 0.912] & 0.932 & $-1.51$ \\
+    \texttt{UCB} $\beta=4$                & 31.84 & 4.98 & 7.27 & 0.685 [0.600, 0.776] & 0.711 & $-2.29$ \\
+    \texttt{ecov} $\lambda=2^\star$       & 42.74 & 5.82 & 8.77 & 0.663 [0.589, 0.743] & 0.667 & $-2.95$ \\
+    \texttt{Prob.\ tied} $\epsilon=0.15^\star$ & 43.31 & 5.69 & 9.01 & 0.631 [0.565, 0.701] & 0.697 & $-3.32$ \\
+    Thompson sampling                     & 32.58 & 4.42 & 7.29 & 0.606 [0.558, 0.656] & 0.600 & $-2.87$ \\
+    \texttt{ecov} $\lambda=1^\star$       & 45.81 & 4.72 & 9.29 & 0.508 [0.448, 0.574] & 0.540 & $-4.58$ \\
+    Planner ($\sqrt{\cdot}$)              & 42.27 & 4.39 & 8.81 & 0.498 [0.447, 0.556] & 0.523 & $-4.42$ \\
+    qPO                                   & 38.82 & 4.08 & 8.32 & 0.491 [0.423, 0.562] & 0.491 & $-4.24$ \\
+    DPP ($\alpha=0.5$)                    & 44.71 & 4.11 & 9.22 & 0.446 [0.373, 0.524] & 0.449 & $-5.11$ \\
+    Probability greedy ($\epsilon=0$)     & 47.15 & 3.36 & 9.56 & 0.352 [0.296, 0.414] & 0.361 & $-6.19$ \\
+    \texttt{UCB} $\beta=1^\star$          & 48.07 & 3.00 & 9.64 & 0.311 [0.262, 0.365] & 0.317 & $-6.64$ \\
+    Reservation ($k=1$)$^\star$           & 48.21 & 2.74 & 9.62 & 0.284 [0.242, 0.329] & 0.356 & $-6.89$ \\
+    Mean greedy                           & 47.40 & 2.47 & 9.59 & 0.258 [0.209, 0.307] & 0.270 & $-7.11$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Left:} Matched-$m$ true-potency oracle comparison ($R_{\mathrm{pot}} = C_{\mathrm{pot}}/g(m)$ and $C/C_{\mathrm{pot}}$). \textbf{Right:} Common-$m^*$ trajectory interpolation ($m^* \in \{10, 20, 30\}$ hits across all campaigns reaching $m^*$).}
+  \label{tab:app-oracle}
+  \begin{tabular}{lrcccc}
+    \toprule
+    Policy & $m$ & $C$ & $C_{\mathrm{pot}}$ & $R_{\mathrm{pot}}$ & $C / C_{\mathrm{pot}}$ \\
+    \midrule
+    Random            & 10.71 & 3.10 & 2.39 & 0.754 & 1.298 [1.131, 1.498] \\
+    \texttt{ecov} $\lambda=20$ & 22.88 & 9.54 & 4.15 & 0.772 & 2.297 [2.015, 2.642] \\
+    \texttt{ecov} $\lambda=4$  & 36.86 & 7.13 & 6.22 & 0.798 & 1.146 [0.997, 1.307] \\
+    Thompson          & 32.58 & 4.42 & 5.78 & 0.792 & 0.765 [0.683, 0.850] \\
+    Planner ($\sqrt{\cdot}$) & 42.27 & 4.39 & 7.18 & 0.815 & 0.611 [0.545, 0.681] \\
+    Probability greedy & 47.15 & 3.36 & 7.91 & 0.828 & 0.425 [0.363, 0.493] \\
+    \texttt{UCB} $\beta=1$ & 48.07 & 3.00 & 7.96 & 0.826 & 0.377 [0.319, 0.435] \\
+    Mean greedy       & 47.40 & 2.47 & 7.92 & 0.826 & 0.312 [0.256, 0.369] \\
+    \bottomrule
+  \end{tabular}
+  \quad
+  \begin{tabular}{lccc}
+    \toprule
+    Policy & $R(m^*=10)$ & $R(m^*=20)$ & $R(m^*=30)$ \\
+    \midrule
+    Random            & 0.926 (33) & --         & -- \\
+    \texttt{ecov} $\lambda=20$ & 2.026 (34) & 1.672 (29) & 1.451 (13) \\
+    \texttt{ecov} $\lambda=4$  & 1.427 (34) & 1.098 (34) & 0.928 (31) \\
+    Thompson          & 0.570 (34) & 0.586 (34) & 0.618 (28) \\
+    Planner ($\sqrt{\cdot}$) & 0.448 (34) & 0.429 (34) & 0.479 (32) \\
+    Probability greedy & 0.126 (34) & 0.175 (34) & 0.230 (31) \\
+    \texttt{UCB} $\beta=1$ & 0.164 (34) & 0.189 (34) & 0.217 (31) \\
+    Mean greedy       & 0.126 (34) & 0.146 (33) & 0.181 (31) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Left:} MoleculeACE ($30$ sets, Butina $0.4$) vs.\ RetroDMTA ($4$ sets, chemist series, chronological seeds). \textbf{Right:} Fixed-trajectory Bemis and Murcko rescoring across all $34$ datasets (invariant hits; Rerun $R$ reruns family-aware rules using Murcko partitions; \texttt{--} indicates identical trajectory).}
+  \label{tab:app-strat}
+  \begin{tabular}{lrrrr}
+    \toprule
+    & \multicolumn{2}{c}{MoleculeACE (30)} & \multicolumn{2}{c}{RetroDMTA (4)} \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+    Policy & Hits & $R_{\mathrm{rom}}$ & Hits & $R_{\mathrm{rom}}$ \\
+    \midrule
+    Random            & 10.59 & 0.975 & 11.55 & 1.035 \\
+    Mean greedy       & 50.49 & 0.258 & 24.25 & 0.262 \\
+    Probability greedy & 49.90 & 0.354 & 26.50 & 0.257 \\
+    \texttt{UCB} $\beta=1$ & 50.68 & 0.312 & 28.50 & 0.257 \\
+    Thompson          & 33.52 & 0.601 & 25.50 & 0.750 \\
+    Planner ($\sqrt{\cdot}$) & 44.09 & 0.494 & 28.65 & 0.660 \\
+    \texttt{ecov} $\lambda=4$  & 37.88 & 0.912 & 29.25 & 0.972 \\
+    \texttt{ecov} $\lambda=20$ & 22.47 & 1.799 & 26.00 & 1.189 \\
+    \bottomrule
+  \end{tabular}
+  \quad
+  \begin{tabular}{lrrcc}
+    \toprule
+    Policy (Murcko, $34$ sets) & Hits & $C$ & Fixed $R$ [95\% CI] & Rerun $R$ \\
+    \midrule
+    Random                              & 10.71 &  7.91 & 1.006 [0.982, 1.032] & -- \\
+    Mean greedy                         & 47.40 & 19.53 & 0.652 [0.617, 0.688] & -- \\
+    \texttt{UCB} $\beta=1$              & 48.07 & 21.44 & 0.707 [0.669, 0.745] & -- \\
+    Probability greedy                  & 47.15 & 21.44 & 0.717 [0.677, 0.757] & -- \\
+    \texttt{Prob.\ tied} $\epsilon=0.15$ & 43.31 & 21.04 & 0.754 [0.718, 0.789] & 0.815 \\
+    \texttt{ecov} $\lambda=4$           & 36.86 & 19.18 & 0.807 [0.770, 0.846] & 0.990 \\
+    \texttt{Prob.\ tied} $\epsilon=0.4$ & 29.64 & 16.79 & 0.828 [0.796, 0.863] & 0.992 \\
+    Thompson                            & 32.58 & 18.24 & 0.854 [0.823, 0.886] & -- \\
+    \texttt{ecov} $\lambda=20$          & 22.88 & 14.66 & 0.947 [0.909, 0.987] & 1.113 \\
+    \texttt{UCB} $\beta=4$              & 31.84 & 20.12 & 0.949 [0.903, 0.994] & -- \\
+    \texttt{UCB} $\beta=8$              & 16.20 & 12.75 & 1.120 [1.070, 1.171] & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{Three-policy additive synthetic error sweep across noise magnitude $\phi$ and within-family correlation $\rho=0$ vs.\ $\rho=1$ (frozen seed threshold $\hat{\tau}_{\mathrm{seed}}$; matched real GP reference below). $\Delta R_{\mathrm{mor}}$ gives paired cluster bootstrap contrast ($\rho=1$ minus $\rho=0$). Under constant $\sigma_i=\phi s_y$, Prob.\ greedy and Mean greedy agree identically.}
+  \label{tab:app-fidelity}
+  \begin{tabular}{lccccc}
+    \toprule
+    Policy & $\phi$ & $R(\rho{=}0)$ & $R(\rho{=}1)$ & $\Delta R_{\mathrm{mor}}$ ($\rho{=}1 - \rho{=}0$) [95\% CI] & $\Delta\text{hits}$ \\
+    \midrule
+    \texttt{ecov} ($\lambda=4$) & 0.031 & 1.319 & 1.317 & $-0.002$ [$-0.006, +0.000$] & $+0.03$ \\
+    \texttt{ecov} ($\lambda=4$) & 0.25  & 1.733 & 1.675 & $-0.065$ [$-0.107, -0.029$] & $+3.89$ \\
+    \texttt{ecov} ($\lambda=4$) & 0.50  & 2.357 & 2.247 & $-0.302$ [$-0.609, -0.082$] & $+5.38$ \\
+    \texttt{ecov} ($\lambda=4$) & 2.00  & 2.656 & 2.843 & $+0.016$ [$-0.272, +0.255$] & $+6.82$ \\
+    \midrule
+    Prob.\ greedy & 0.031 & 0.938 & 0.944 & $+0.007$ [$+0.000, +0.017$] & $+0.02$ \\
+    Prob.\ greedy & 0.25  & 0.943 & 1.026 & $+0.079$ [$+0.047, +0.115$] & $+0.46$ \\
+    Prob.\ greedy & 0.50  & 0.954 & 1.088 & $+0.135$ [$+0.090, +0.184$] & $+1.49$ \\
+    Prob.\ greedy & 2.00  & 1.005 & 1.190 & $+0.310$ [$+0.149, +0.536$] & $+8.38$ \\
+    \midrule
+    Mean greedy & 0.031 & 0.938 & 0.944 & $+0.007$ [$+0.000, +0.017$] & $+0.02$ \\
+    Mean greedy & 0.50  & 0.954 & 1.088 & $+0.135$ [$+0.090, +0.184$] & $+1.49$ \\
+    Mean greedy & 2.00  & 1.005 & 1.190 & $+0.310$ [$+0.149, +0.536$] & $+8.38$ \\
+    \midrule
+    \multicolumn{6}{p{0.92\textwidth}}{\emph{Real TanimotoGP under matched $\hat{\tau}_{\mathrm{seed}}$:} \texttt{ecov} $1.183$ [1.041, 1.334] ($33.67$ hits); Prob.\ greedy $0.283$ [0.232, 0.335] ($47.71$ hits); Mean greedy $0.258$ [0.209, 0.308] ($47.40$ hits).} \\
+    \midrule
+    \multicolumn{6}{p{0.92\textwidth}}{\emph{Conditioned-posterior arm} (\texttt{scripts/rev\_conditioned\_posterior.py}): replacing the forward residual law by a conditioned GP posterior over the same $7\times5$ grid leaves Mean greedy in $0.939\text{--}1.157$ and Prob.\ greedy in $0.942\text{--}1.157$ (ratio of means, $35$ cells each), against $0.258$ and $0.283$ above. Constant $\sigma_i$ makes the two rules identical under the forward law; once $\sigma$ varies they separate by up to $0.205$. The run reproduces both real-GP references exactly. \texttt{ecov} is omitted because its reference moves ($44.03$ hits over $4.43$ families against $33.67$ over $8.42$), so the arms are not comparable.} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Top:} Stratified GP calibration under the unified sampled-family definition across purchased batches ($17{,}000$ picks) and pool-wide candidate evaluations ($4.60\text{M}$ across $3{,}400$ states). \textbf{Bottom:} Multi-policy synthetic spread shrinkage ($\gamma$), real-GP spread equalization ($\alpha$), and real-GP unfamiliar variance scaling ($\tau_\sigma$) on all $34$ datasets.}
+  \label{tab:app-calib}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Scope \& Stratum ($n$) & Bias $E[\mu-y]$ & $\mathrm{sd}(z)$ & Cov.\ 90\% & $>3\sigma$ (\%) \\
+    \midrule
+    Batch: All ($17{,}000$)        & $+0.010$ & 1.330 & 0.874 & 2.31 \\
+    Batch: Familiar ($16{,}539$)   & $+0.007$ & 1.335 & 0.875 & 2.35 \\
+    Batch: Unfamiliar ($461$)      & $+0.120$ & 1.132 & 0.857 & 0.87 \\
+    Pool: All ($4.60\text{M}$)     & $+0.051$ & 1.134 & 0.873 & 0.88 \\
+    Pool: Familiar ($3.42\text{M}$) & $-0.034$ & 1.137 & 0.878 & 1.00 \\
+    Pool: Unfamiliar ($1.19\text{M}$) & $+0.294$ & 1.093 & 0.859 & 0.55 \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \begin{tabular}{llrrrc}
+    \toprule
+    Intervention & Level & \texttt{greedy\_mu} & \texttt{pgreedy} & \texttt{ucb\_b1} & \texttt{ecov\_l4} \\
+    \midrule
+    Synth.\ $\gamma$ & $1.00 \to 0.25$ & $0.954 \to 0.490$ & $0.954 \to 0.490$ & -- & $2.357 \to 1.047$ \\
+    GP spread $\alpha$ & $0.0 \to 1.0$ & $0.258 \to 0.378$ & $0.352 \to 0.604$ & $0.311 \to 0.519$ & $0.914 \to 1.697$ \\
+    GP std $\tau_\sigma$ & $1.0 \to 1.33$ & -- & $0.352 \to 0.444$ & $0.311 \to 0.399$ & $0.914 \to 1.216$ \\
+    GP std $\tau_\sigma$ & $1.0 \to 2.00$ & -- & $0.352 \to 0.620$ & $0.311 \to 0.684$ & $0.914 \to 1.698$ \\
+    GP std $\tau_\sigma$ & $1.0 \to 3.00$ & -- & $0.352 \to 0.783$ & $0.311 \to 1.236$ & $0.914 \to 1.862$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Attainment floor on the archived ActiveDelta benchmark by budget slice} (\texttt{scripts/rev\_external\_floor.py}; $79$ protein-disjoint targets $\times$ $6$ arms $\times$ $3$ reps $\times$ $5$ budgets, $6{,}920$ scored campaigns, $0$ violations of $R \ge R_{\min}$). Pool, Murcko partition, hit definition and row assignment are taken from \texttt{scripts/c1\_run.py}, so $R$ and $g(m)$ reproduce the published reanalysis exactly. Two seed compounds leave $H_{\mathrm{seed}} \approx 0$, so the offset in \cref{eq:bounds} gives almost no relief and floors sit far above the primary benchmark's.}
+  \label{tab:app-extfloor}
+  \begin{tabular}{rrrrrr}
+    \toprule
+    Budget $B$ & Sat.\ $m/N_H$ & $R_{\min}$ 10th pct & median & 90th pct & Mean $R$ \\
+    \midrule
+    20  & 0.127 & 0.300 & 0.433 & 0.555 & -- \\
+    40  & 0.245 & 0.245 & 0.337 & 0.524 & 0.838 \\
+    60  & 0.354 & 0.244 & 0.374 & 0.570 & -- \\
+    100 & 0.526 & 0.297 & 0.516 & 0.735 & -- \\
+    200 & 0.803 & 0.553 & 0.837 & 0.961 & 0.957 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Attainment floor on the primary benchmark at realised $m$} (\texttt{scripts/rev\_primary\_floor.py}; $34$ datasets $\times$ $5$ seeds, $1{,}190$ campaign records). $R_{\min} = C_{\min}(\max(0, m - H_{\mathrm{seed}}))/g(m)$ from \cref{eq:bounds}. The bound $R \ge R_{\min}$ holds on every record. $R$ is the mean over datasets of per-dataset $C/g$, where the main text reports pooled ratios, and \texttt{Planner} and \texttt{UCB} are the default sweep configurations. Floor-normalised allocation is $(R - R_{\min})/(1 - R_{\min})$, averaged over datasets and set to $0$ where $R_{\min}=1$ forces $R=1$ (\texttt{MMP8} for every policy but \texttt{Random}, and $17$ datasets for the oracle, whose value is $0.920$ once they are excluded). Floors sit near zero because the pool holds more hits in already-opened seed families than any policy recovers, so the observed deficits are not structurally forced.}
+  \label{tab:app-floor}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Policy & Hits $m$ & $R$ & $R_{\min}$ (mean) & $R_{\min}$ 90th pct & Floor-norm.\ $R$ \\
+    \midrule
+    \texttt{Random}         & 10.71 & 0.992 & 0.024 & 0.000 & 0.992 \\
+    \texttt{Thompson}       & 32.58 & 0.598 & 0.039 & 0.049 & 0.565 \\
+    \texttt{qPO}            & 38.82 & 0.489 & 0.045 & 0.082 & 0.452 \\
+    \texttt{UCB}            & 44.54 & 0.425 & 0.050 & 0.087 & 0.385 \\
+    \texttt{Planner}        & 45.48 & 0.380 & 0.051 & 0.087 & 0.339 \\
+    \texttt{Mean greedy}    & 47.40 & 0.266 & 0.050 & 0.096 & 0.222 \\
+    Potency oracle          & 86.29 & 0.956 & 0.572 & 1.000 & 0.460 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Three-state dispersion decomposition on GP \texttt{Mean greedy} rollouts} (\texttt{scripts/rev\_threestate\_dispersion.py}; $31$ of $34$ datasets carry all three states at $\ge 20$ candidates each; \texttt{MMP8}, \texttt{PPARD}, \texttt{RENIN} hold too few families). The two-state arm reproduces the values reported in \cref{sec:mechanism} ($\gamma=0.597$ $[0.559, 0.637]$, gap $-0.223$, $32$ datasets), independently recomputed here from the rollouts that \texttt{scripts/e11b\_tail\_exclusion.py} originally scored. Familiar variance splits exactly by the law of total variance into within-component and between-component parts (maximum residual $9.7 \times 10^{-16}$); the between-component share is reported on the same aggregation as the ratios, $1 - (\gamma_{\mathrm{raw}}/\gamma_{\mathrm{within}})^2$, so the lift is reconstructible from the table.}
+  \label{tab:app-threestate}
+  \begin{tabular}{lrr}
+    \toprule
+    Quantity & Value & 95\% CI \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Two-state arm (reproduction gate)}} \\
+    $\gamma = \mathrm{sd}_u/\mathrm{sd}_f$                  & 0.597 & [0.559, 0.637] \\
+    Mean gap $\bar{\mu}_u - \bar{\mu}_f$                    & $-0.223$ & -- \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Three-state decomposition}} \\
+    $\gamma_{\mathrm{raw}} = \mathrm{sd}_u/\mathrm{sd}_f$   & 0.602 & [0.562, 0.642] \\
+    $\gamma_{\mathrm{within}} = \mathrm{sd}_u/\mathrm{sd}_{\mathrm{within}}$ & 0.742 & [0.708, 0.777] \\
+    Between-component share of $\mathrm{Var}(\mu \mid \mathrm{familiar})$ & 34.3\% & -- \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Component contrasts against prior-hit series}} \\
+    $\mathrm{sd}_{\mathrm{never}}/\mathrm{sd}_{\mathrm{prior\text{-}hit}}$   & 0.862 & [0.806, 0.927] \\
+    $\mathrm{sd}_{\mathrm{miss\text{-}only}}/\mathrm{sd}_{\mathrm{prior\text{-}hit}}$ & 1.241 & [1.128, 1.381] \\
+    Mean displacement, never assayed                        & $-0.696$ & -- \\
+    Mean displacement, miss only                            & $-0.806$ & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{Evaluation of joint $(\alpha,\beta)$ rescaling vs.\ flat novelty bonus on $16$ unseen evaluation datasets disjoint by protein (setting $(1,1)$ selected from $25$ cells on $18$ development datasets).}
+  \label{tab:app-rescale}
+  \begin{tabular}{lrrc}
+    \toprule
+    Evaluation arm & Hits & $C$ & $R = C/g(m)$ [95\% CI] \\
+    \midrule
+    Mean greedy ($\alpha=0, \beta=0$)      & 47.14 & 2.95 & 0.295 [0.216, 0.369] \\
+    Dispersion only ($\alpha=1, \beta=0$)  & 46.92 & 4.15 & 0.418 [0.312, 0.527] \\
+    Mean only ($\alpha=0, \beta=1$)        & 46.84 & 2.96 & 0.297 [0.230, 0.358] \\
+    Joint selected ($\alpha=1,\beta=1$)    & 37.54 & 5.04 & 0.552 [0.428, 0.688] \\
+    Novelty bonus $b=0.5$                  & 47.21 & 3.98 & 0.396 [0.304, 0.483] \\
+    Novelty bonus $b=1.0$                  & 43.05 & 5.21 & 0.561 [0.439, 0.672] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{Competent surrogate comparisons (\cref{sec:generalisation}): \textbf{Top:} Closed-loop outcomes ($4$-round refits, $34$ datasets $\times$ $5$ seeds, all $\ge 85\%$ GP hit yield) with two-Gaussian \cref{prop:tail} predicted tail ratios (\texttt{Pred.\ tail/pool}; per-round GP predicts $0.151$ vs.\ $0.193$ observed top-$5\%$; across $3{,}400$ states, $171/420$ [$40.7\%$] newly opened families come from never-assayed families and $249/420$ [$59.3\%$] from assayed miss-only families). \textbf{Bottom:} Identically held fixed GP \texttt{Mean greedy} states ($3{,}355$ across $34$ datasets) plus comparable-opportunity ($H{\ge}5$, equal-size subsampling) and \texttt{Thompson} trajectory controls.}
+  \label{tab:app-surrogates}
+  \begin{tabular}{lrccccc}
+    \toprule
+    Surrogate & Hits & $R$ [95\% CI] & Obs.\ tail/pool & Pred.\ tail/pool & $\mathrm{sd}_u/\mathrm{sd}_f$ & Mean gap $\mu_u-\mu_f$ \\
+    \midrule
+    \texttt{TanimotoGP} & 47.40 & 0.258 [0.208, 0.309] & 0.208 [0.153, 0.269] & 0.132 & 0.584 & $-0.232$ \\
+    Random Forest       & 40.74 & 0.253 [0.196, 0.310] & 0.302 [0.239, 0.366] & 0.224 & 0.719 & $-0.347$ \\
+    \texttt{GBDT} (3-seed) & 44.52 & 0.256 [0.204, 0.310] & 0.250 [0.191, 0.311] & 0.190 & 0.681 & $-0.382$ \\
+    Deep Ensemble       & 45.08 & 0.299 [0.255, 0.346] & 0.304 [0.243, 0.364] & 0.269 & 0.728 & $-0.385$ \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \begin{tabular}{lrrrcc}
+    \toprule
+    Fixed-state model / control & $n_{\mathrm{ds}}$ & Unf.\ mean & Fam.\ mean & Unf.\ $\div$ fam.\ ratio & 95\% CI \\
+    \midrule
+    True hit prevalence   & 34 & 0.075 & 0.094 & 0.805 & [0.610, 1.032] \\
+    \texttt{TanimotoGP} prec.@5 (Greedy, all) & 34 & 0.224 & 0.472 & 0.475 & [0.369, 0.598] \\
+    Random Forest prec.@5 & 34 & 0.182 & 0.394 & 0.463 & [0.371, 0.579] \\
+    \texttt{GBDT} prec.@5 & 34 & 0.201 & 0.396 & 0.506 & [0.394, 0.651] \\
+    Deep Ensemble prec.@5 & 34 & 0.213 & 0.400 & 0.533 & [0.400, 0.699] \\
+    \midrule
+    \texttt{TanimotoGP} ($H{\ge}5$, $2{,}532$ states) & 30 & 0.286 & 0.504 & 0.567 & [0.444, 0.702] \\
+    \texttt{TanimotoGP} (equal-size, $3{,}355$)        & 34 & 0.223 & 0.387 & 0.577 & [0.455, 0.720] \\
+    \texttt{TanimotoGP} (equal-size, $H{\ge}5$)        & 30 & 0.284 & 0.419 & 0.680 & [0.521, 0.869] \\
+    \texttt{Thompson} GP (all, $3{,}188$)              & 34 & 0.237 & 0.715 & 0.332 & [0.255, 0.421] \\
+    \texttt{Thompson} GP ($H{\ge}5$, $2{,}202$)        & 30 & 0.304 & 0.707 & 0.430 & [0.334, 0.539] \\
+    \texttt{Thompson} GP (equal-size, $3{,}188$)       & 34 & 0.236 & 0.542 & 0.436 & [0.339, 0.550] \\
+    \texttt{Thompson} GP (equal-size, $H{\ge}5$)       & 30 & 0.303 & 0.588 & 0.515 & [0.401, 0.645] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{Unconfounded $2\times 2$ representation $\times$ kernel grid plus descriptor and fused kernels ($34$ datasets $\times$ $5$ seeds; fixed-state precision across $34$ matched datasets, closed-loop precision across $33$).}
+  \label{tab:app-reps}
+  \begin{tabular}{lrrccc}
+    \toprule
+    Configuration & Hits & $R$ [95\% CI] & Fixed unf.\ prec.@5 & Fixed ratio $u\div f$ & Paired $\Delta$ vs.\ Morgan+Tan. \\
+    \midrule
+    Morgan + Tanimoto  & 47.40 & 0.258 [0.208, 0.309] & 0.224 & 0.475 [0.374, 0.595] & -- \\
+    Morgan + RBF       & 47.42 & 0.268 [0.223, 0.315] & 0.214 & 0.490 [0.392, 0.609] & $+0.016$ [$-0.013, +0.044$] \\
+    Descriptors + RBF  & 42.49 & 0.343 [0.292, 0.395] & 0.170 & 0.474 [0.357, 0.612] & $-0.001$ [$-0.092, +0.095$] \\
+    Mol-JEPA + Cosine  & 39.08 & 0.364 [0.315, 0.416] & 0.160 & 0.504 [0.369, 0.689] & $+0.029$ [$-0.068, +0.148$] \\
+    Mol-JEPA + RBF     & 43.14 & 0.349 [0.296, 0.404] & 0.180 & 0.474 [0.374, 0.595] & $-0.000$ [$-0.087, +0.080$] \\
+    Morgan + Mol-JEPA  & 48.35 & 0.283 [0.231, 0.335] & 0.212 & 0.460 [0.363, 0.579] & $-0.015$ [$-0.072, +0.039$] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Top:} Multi-round value of information (branching one forced unfamiliar batch at round $r \in \{0, 5, 10\}$ on \texttt{Mean greedy} and \texttt{ecov} $\lambda=4$). \textbf{Bottom:} \texttt{MMP8} assay-floor censoring ablation ($113/430$ assays pinned at $\mathrm{pIC}_{50}=4.0$; 5-seed means).}
+  \label{tab:app-voi}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Policy & Branch $r$ & Imm.\ $\Delta\text{hits}$ & Imm.\ $\Delta C$ & Final $\Delta\text{hits}$ [95\% CI] & Final $\Delta C$ [95\% CI] & Final $\Delta R_{\mathrm{mor}}$ [95\% CI] \\
+    \midrule
+    \texttt{Mean greedy} ($n{=}34$) & $0$  & $-1.71$ & $+0.84$ & $-0.36$ [$-1.26, +0.73$] & $+0.26$ [$+0.08, +0.44$] & $+0.065$ [$+0.022, +0.115$] \\
+    \texttt{Mean greedy} ($n{=}34$) & $5$  & $-1.49$ & $+0.79$ & $-0.23$ [$-1.17, +0.71$] & $+0.32$ [$+0.19, +0.45$] & $+0.053$ [$+0.025, +0.089$] \\
+    \texttt{Mean greedy} ($n{=}34$) & $10$ & $-1.07$ & $+0.76$ & $-0.10$ [$-0.98, +0.83$] & $+0.56$ [$+0.42, +0.72$] & $+0.075$ [$+0.047, +0.110$] \\
+    \midrule
+    \texttt{ecov} $\lambda{=}4$ ($n{=}34$) & $0$  & $-0.25$ & $-0.35$ & $+0.11$ [$-0.49, +0.70$] & $-0.12$ [$-0.38, +0.12$] & $-0.004$ [$-0.041, +0.041$] \\
+    \texttt{ecov} $\lambda{=}4$ ($n{=}31$) & $5$  & $-1.52$ & $+0.27$ & $-0.42$ [$-0.95, +0.12$] & $+0.14$ [$-0.06, +0.34$] & $+0.044$ [$+0.004, +0.096$] \\
+    \texttt{ecov} $\lambda{=}4$ ($n{=}31$) & $10$ & $-1.46$ & $+0.23$ & $-0.69$ [$-1.05, -0.37$] & $+0.18$ [$+0.03, +0.32$] & $+0.057$ [$+0.012, +0.125$] \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \begin{tabular}{lccc}
+    \toprule
+    \texttt{MMP8} policy & Arm & Hits & $R$ ($C=1, g=1.0$) \\
+    \midrule
+    \texttt{Mean greedy} & Cens.\ retained & 25.0 & 1.000 \\
+    \texttt{Mean greedy} & Cens.\ masked   & 17.0 & 1.000 \\
+    \texttt{Thompson}    & Cens.\ retained & 22.8 & 1.000 \\
+    \texttt{Thompson}    & Cens.\ masked   & 20.8 & 1.000 \\
+    \texttt{ecov} ($\lambda{=}4$) & Cens.\ retained & 26.0 & 1.000 \\
+    \texttt{ecov} ($\lambda{=}4$) & Cens.\ masked   & 23.0 & 1.000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Top:} Archived ActiveDelta primary evaluation ($79$ target-disjoint datasets, $59$ protein clusters, $10{,}000$ resamples). \textbf{Bottom:} ActiveDelta paired decomposition and sensitivity checks at $B=200$.}
+  \label{tab:app-external}
+  \begin{tabular}{lccc}
+    \toprule
+    Method & $R$ ($B=200$) & Holm $p$ & Early $R$ ($B=40$) \\
+    \midrule
+    Random        & 0.994 [0.981, 1.007] & --     & 0.993 [0.968, 1.015] \\
+    Chemprop      & 0.947 [0.922, 0.972] & 0.0006 & 0.835 [0.790, 0.878] \\
+    XGBoost       & 0.951 [0.933, 0.966] & 0.0006 & 0.780 [0.741, 0.816] \\
+    Random forest & 0.941 [0.922, 0.959] & 0.0006 & 0.751 [0.708, 0.792] \\
+    AD-Chemprop   & 0.953 [0.936, 0.969] & --     & 0.840 [0.806, 0.879] \\
+    AD-XGBoost    & 0.956 [0.940, 0.970] & --     & 0.771 [0.738, 0.803] \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \begin{tabular}{lrrr}
+    \toprule
+    Contrast / Check & $\Delta C$ / $R$ & $\Delta g$ & $\Delta A$ \\
+    \midrule
+    AD-CP $-$ CP & $+5.85$ [3.54, 8.55] & $+5.87$ [3.56, 8.60] & $-0.02$ [$-0.97$, $+0.87$] \\
+    AD-XGB $-$ XGB & $+1.57$ [0.14, 3.32] & $+1.43$ [0.22, 3.03] & $+0.14$ [$-0.38$, $+0.72$] \\
+    Butina 0.4 ($B{=}200$) & \multicolumn{3}{l}{Rnd $0.992$; Conv $0.860\text{--}0.890$; AD $0.888$} \\
+    Low overlap ($58$ sets) & \multicolumn{3}{l}{Rnd $0.993$; Conv $0.940\text{--}0.948$; AD $0.953\text{--}0.958$} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{\textbf{Left:} ActiveDelta early-budget saturation and allocation trajectory ($79$ unseen targets). \textbf{Right:} Saturation-stratified allocation with target-clustered bootstrap CIs ($1{,}185$ learned campaigns).}
+  \label{tab:app-early}
+  \begin{tabular}{rrrrrr}
+    \toprule
+    Budget $B$ & Pool \% & Sat.\ \% & Random $R$ & Chemprop $R$ & RF $R$ \\
+    \midrule
+    20  &  5.5 & 13.2 & 0.997 & 0.847 & 0.755 \\
+    40  & 11.1 & 23.8 & 0.993 & 0.835 & 0.751 \\
+    60  & 16.6 & 32.4 & 1.005 & 0.859 & 0.783 \\
+    100 & 27.7 & 47.0 & 1.001 & 0.892 & 0.838 \\
+    200 & 55.5 & 80.0 & 0.994 & 0.947 & 0.941 \\
+    \bottomrule
+  \end{tabular}
+  \quad
+  \begin{tabular}{lrrcc}
+    \toprule
+    Sat.\ $m/N_H$ & $n_{\mathrm{camp}}$ & Clusters & Camp.\ mean & Target-clustered [95\% CI] \\
+    \midrule
+    $\le 30\%$   &  17 &  5 & 0.973 & 0.833 [0.609, 1.056] \\
+    $30$--$50\%$ &  28 & 10 & 0.839 & 0.804 [0.724, 0.872] \\
+    $50$--$70\%$ & 151 & 28 & 0.870 & 0.863 [0.811, 0.912] \\
+    $70$--$85\%$ & 221 & 40 & 0.918 & 0.925 [0.900, 0.947] \\
+    $> 85\%$     & 768 & 52 & 0.977 & 0.969 [0.960, 0.977] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{Pre-campaign pool power audit across all four tractable GLARE datasets ($R_{\min} = C_{\min}/g(m)$; deterministic pools \texttt{PYTHONHASHSEED=0}, \texttt{MurckoScaffoldSmiles(includeChirality=False)}).}
+  \label{tab:app-power}
+  \begin{tabular}{llrrrrrrrr}
+    \toprule
+    Target & Partition & $N_H$ & Hit fams & Singletons & Hits/fam & $R_{\min}(25)$ & $R_{\min}(50)$ & $R_{\min}(100)$ & $R_{\min}(200)$ \\
+    \midrule
+    \texttt{ALDH1} (LIT-PCBA) & Murcko     & 4,986 & 3,861 & 84.5\% & 1.29 & 0.040 & 0.020 & 0.010 & 0.041 \\
+                              & Butina 0.4 & 4,986 & 2,171 & 65.5\% & 2.30 & 0.041 & 0.021 & 0.032 & 0.033 \\
+    \texttt{Enamine50k}       & Murcko     &   500 &   470 & 94.7\% & 1.06 & 0.401 & 0.463 & 0.710 & 0.874 \\
+                              & Butina 0.4 &   500 &   295 & 66.8\% & 1.69 & 0.125 & 0.152 & 0.198 & 0.310 \\
+    \texttt{PKM2} (LIT-PCBA)  & Murcko     &   223 &   199 & 92.5\% & 1.12 & 0.326 & 0.539 & 0.810 & 0.978 \\
+                              & Butina 0.4 &   223 &   150 & 80.7\% & 1.49 & 0.089 & 0.167 & 0.364 & 0.925 \\
+    \texttt{VDR} (LIT-PCBA)   & Murcko     &   239 &   200 & 87.5\% & 1.20 & 0.288 & 0.379 & 0.669 & 0.942 \\
+                              & Butina 0.4 &   239 &   193 & 86.5\% & 1.24 & 0.207 & 0.321 & 0.607 & 0.932 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[ht]
+  \centering
+  \scriptsize
+  \caption{External stress test of GLARE (GRPO) vs.\ matched greedy and random selection on LIT-PCBA \texttt{ALDH1} ($100{,}000$ compounds, $4{,}986$ hits, $64$ shared seeds + $936$ picks). Primary inference uses confirmatory seeds $1$--$4$ ($n=4$ confirmatory seeds on $1$ target, paired $t$ CIs); pooled $n=5$ including pilot seed $0^*$ ($2$ vs.\ $4$--$5$ initial seed hits) is reported as sensitivity.}
+  \label{tab:app-glare}
+  \setlength{\tabcolsep}{3.0pt}
+  \begin{tabular}{lcrrrrrrrrrrr}
+    \toprule
+    & & & \multicolumn{5}{c}{Murcko scaffolds (3,859--3,861 avail.)} & \multicolumn{5}{c}{Butina 0.4 clusters (2,170--2,171 avail.)} \\
+    \cmidrule(lr){4-8} \cmidrule(lr){9-13}
+    Arm & Seed & $m$ & $C_{\mathrm{M}}$ & $g_{\mathrm{M}}$ & $R_{\mathrm{M}}$ & $A_{\mathrm{M}}$ & $R_{\min,\mathrm{M}}$ & $C_{\mathrm{B}}$ & $g_{\mathrm{B}}$ & $R_{\mathrm{B}}$ & $A_{\mathrm{B}}$ & $R_{\min,\mathrm{B}}$ \\
+    \midrule
+    Random & 0$^*$ & 47 & 47 & 46.4 & 1.013 & $+0.6$ & 0.022 & 47 & 45.5 & 1.033 & $+1.5$ & 0.022 \\
+           & 1     & 51 & 49 & 49.6 & 0.989 & $-0.6$ & 0.020 & 49 & 49.2 & 0.995 & $-0.2$ & 0.020 \\
+           & 2     & 42 & 41 & 41.5 & 0.989 & $-0.5$ & 0.024 & 40 & 40.8 & 0.981 & $-0.8$ & 0.025 \\
+           & 3     & 47 & 47 & 46.3 & 1.014 & $+0.7$ & 0.022 & 46 & 45.4 & 1.014 & $+0.6$ & 0.022 \\
+           & 4     & 38 & 38 & 37.0 & 1.027 & $+1.0$ & 0.027 & 38 & 37.0 & 1.027 & $+1.0$ & 0.027 \\
+    \cmidrule(lr){2-13}
+    \multicolumn{2}{l}{Confirmatory (1--4)} & 44.5 & 43.8 & 43.6 & 1.005 & $+0.2$ & -- & 43.3 & 43.1 & 1.004 & $+0.1$ & -- \\
+    \midrule
+    Greedy & 0$^*$ & 263 & 206 & 252.5 & 0.816 & $-46.5$ & 0.063 & 77  & 229.8 & 0.335 & $-152.8$ & 0.035 \\
+           & 1     & 360 & 258 & 341.6 & 0.755 & $-83.6$ & 0.100 & 114 & 302.7 & 0.377 & $-188.7$ & 0.040 \\
+           & 2     & 309 & 234 & 295.2 & 0.793 & $-61.2$ & 0.081 & 100 & 265.2 & 0.377 & $-165.2$ & 0.038 \\
+           & 3     & 322 & 241 & 307.3 & 0.784 & $-66.3$ & 0.085 & 73  & 274.3 & 0.266 & $-201.3$ & 0.040 \\
+           & 4     & 266 & 208 & 254.3 & 0.818 & $-46.3$ & 0.067 & 70  & 232.3 & 0.301 & $-162.3$ & 0.034 \\
+    \cmidrule(lr){2-13}
+    \multicolumn{2}{l}{Confirmatory (1--4)} & 314.3 & 235.3 & 299.6 & 0.788 & $-64.3$ & -- & 89.3 & 268.6 & 0.330 & $-179.4$ & -- \\
+    \midrule
+    GLARE  & 0$^*$ & 173 & 134 & 167.6 & 0.800 & $-33.6$ & 0.030 & 62  & 157.2 & 0.394 & $-95.2$  & 0.032 \\
+           & 1     & 356 & 240 & 337.9 & 0.710 & $-97.9$ & 0.098 & 111 & 299.8 & 0.370 & $-188.8$ & 0.040 \\
+           & 2     & 310 & 245 & 296.2 & 0.827 & $-51.2$ & 0.081 & 97  & 266.0 & 0.365 & $-169.0$ & 0.038 \\
+           & 3     & 325 & 226 & 310.0 & 0.729 & $-84.0$ & 0.087 & 105 & 276.5 & 0.380 & $-171.5$ & 0.040 \\
+           & 4     & 299 & 231 & 285.1 & 0.810 & $-54.1$ & 0.077 & 72  & 257.7 & 0.279 & $-185.7$ & 0.039 \\
+    \cmidrule(lr){2-13}
+    \multicolumn{2}{l}{Confirmatory (1--4)} & 322.5 & 235.5 & 307.3 & 0.769 & $-71.8$ & -- & 96.3 & 275.0 & 0.349 & $-178.8$ & -- \\
+    \midrule
+    \multicolumn{13}{l}{\emph{Pooled $n=5$ sensitivity means (0--4):} Random $1.006$ M / $1.010$ B; Greedy $0.793$ M / $0.331$ B; GLARE $0.775$ M / $0.358$ B.} \\
+    \bottomrule
+  \end{tabular}
+
+  \medskip
+  \setlength{\tabcolsep}{2.5pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llcccc}
+    \toprule
+    Partition & Contrast (confirmatory $n=4$) & Raw $\Delta C$ & Yield $\Delta g$ & Allocation $\Delta A$ & $\Delta R$ \\
+    \midrule
+    Murcko     & GLARE $-$ Greedy  & $+0.25$ [$-31.56, +32.06$]    & $+7.71$ [$-17.20, +32.62$]    & $-7.46$ [$-27.19, +12.26$]     & $-0.018$ [$-0.083, +0.047$] \\
+               & GLARE $-$ Random  & $+191.75$ [$+175.45, +208.05$] & $+263.71$ [$+235.67, +291.76$] & $-71.96$ [$-108.05, -35.87$]   & $-0.235$ [$-0.328, -0.143$] \\
+               & Greedy $-$ Random & $+191.50$ [$+165.89, +217.11$] & $+256.00$ [$+207.13, +304.87$] & $-64.50$ [$-88.12, -40.88$]    & $-0.217$ [$-0.245, -0.189$] \\
+    \midrule
+    Butina 0.4 & GLARE $-$ Greedy  & $+7.00$ [$-19.78, +33.78$]     & $+6.37$ [$-14.11, +26.84$]    & $+0.63$ [$-34.29, +35.56$]     & $+0.018$ [$-0.083, +0.120$] \\
+               & GLARE $-$ Random  & $+53.00$ [$+32.58, +73.42$]    & $+231.90$ [$+210.98, +252.83$] & $-178.90$ [$-195.18, -162.62$] & $-0.656$ [$-0.753, -0.558$] \\
+               & Greedy $-$ Random & $+46.00$ [$+15.34, +76.66$]    & $+225.54$ [$+187.58, +263.49$] & $-179.54$ [$-209.62, -149.46$] & $-0.674$ [$-0.790, -0.557$] \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\end{document}

@@ -1,0 +1,2 @@
+n_states,n_campaigns,pool_prior_hit_mean,pool_assayed_miss_mean,pool_never_assayed_mean,tail_prior_hit_mean,tail_assayed_miss_mean,tail_never_assayed_mean,C_total,C_from_never_assayed,C_from_assayed_miss_only,frac_C_never_assayed,frac_C_assayed_miss_only
+3400,170,0.35809979075866766,0.4159973370225837,0.22590287221874863,0.8204417221303777,0.1326712781123931,0.04688699975722921,420,171,249,0.40714285714285714,0.5928571428571429

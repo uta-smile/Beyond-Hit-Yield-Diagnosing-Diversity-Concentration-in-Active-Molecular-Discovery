@@ -1,0 +1,200 @@
+\documentclass[border=1.5pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{tgheros}
+\usepackage{tikz}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc, shapes.geometric}
+
+\definecolor{orxblue}{HTML}{0072B2}
+\definecolor{orxorange}{HTML}{E69F00}
+\definecolor{orxgreen}{HTML}{009E73}
+\definecolor{orxred}{HTML}{D55E00}
+\definecolor{orxpurple}{HTML}{CC79A7}
+
+\tikzset{
+  orx/.style={
+    font=\sffamily\footnotesize,
+    >={Stealth[round, length=3.8pt, width=2.8pt]},
+    line width=0.55pt,
+    node distance=5.5mm and 5.4mm,
+  },
+  hdr/.style={
+    font=\sffamily\footnotesize\bfseries,
+    align=center, inner sep=1pt, text width=29.2mm,
+  },
+  sub/.style={
+    font=\sffamily\scriptsize, text=black!80,
+    align=center, inner sep=1pt, text width=29.2mm,
+  },
+  card/.style={
+    draw=orxblue, fill=orxblue!4, rounded corners=1.5pt, line width=0.65pt,
+    inner sep=2.4pt,
+  },
+  inpcard/.style={
+    draw=black!45, fill=black!3, rounded corners=1.5pt, line width=0.55pt,
+    inner sep=2.4pt,
+  },
+  stagelbl/.style={font=\sffamily\scriptsize\itshape, text=black!60, inner sep=1pt},
+  flow/.style={->, draw=black!65, line width=0.65pt},
+  backflow/.style={->, draw=orxorange, dashed, line width=0.7pt},
+  edgelbl/.style={font=\sffamily\scriptsize, text=black!65, inner sep=1.5pt, fill=white},
+  glbl/.style={font=\sffamily\fontsize{6}{7}\selectfont, inner sep=0.5pt},
+}
+
+\begin{document}
+\begin{tikzpicture}[orx]
+
+  % Top header row across all 5 cards (uniform top alignment)
+  \node[hdr, text width=22mm] (h0) {Campaign};
+  \node[hdr, right=of h0]     (h1) {1.\ Decouple Yield};
+  \node[hdr, right=of h1]     (h2) {2.\ Tail Squeeze};
+  \node[hdr, right=of h2]     (h3) {3.\ Ranking Gap};
+  \node[hdr, right=of h3]     (h4) {4.\ Saturation};
+
+  % Uniform invisible placeholder frames (28.5mm x 14.0mm) so all graphics & footers align
+  \node[below=1mm of h0, minimum width=22mm, minimum height=14.0mm, inner sep=0pt] (g0) {};
+  \node[below=1mm of h1, minimum width=28.5mm, minimum height=14.0mm, inner sep=0pt] (g1) {};
+  \node[below=1mm of h2, minimum width=28.5mm, minimum height=14.0mm, inner sep=0pt] (g2) {};
+  \node[below=1mm of h3, minimum width=28.5mm, minimum height=14.0mm, inner sep=0pt] (g3) {};
+  \node[below=1mm of h4, minimum width=28.5mm, minimum height=14.0mm, inner sep=0pt] (g4) {};
+
+  % Single-line takeaway row aligned uniformly below graphics
+  \node[sub, text width=22mm, below=1.0mm of g0] (t0) {\textcolor{orxblue}{$m$ hits}, $C$ series};
+  \node[sub, below=1.0mm of g1] (t1) {$R = C/g(m) < 1$};
+  \node[sub, below=1.0mm of g2] (t2) {unfamiliar $\mathrm{sd}_u < \mathrm{sd}_f$};
+  \node[sub, below=1.0mm of g3] (t3) {prec.@5 halved};
+  \node[sub, below=1.0mm of g4] (t4) {$R \to 1$ as $m \to N_H$};
+
+  % Outer card frames & top accent headers on background layer
+  \begin{scope}[on background layer]
+    \node[inpcard, fit=(h0)(g0)(t0)] (inp) {};
+    \node[card, fit=(h1)(g1)(t1)]    (s1)  {};
+    \node[card, fit=(h2)(g2)(t2)]    (s2)  {};
+    \node[card, fit=(h3)(g3)(t3)]    (s3)  {};
+    \node[card, fit=(h4)(g4)(t4)]    (s4)  {};
+  \end{scope}
+
+  % Section labels above stages
+  \node[stagelbl, above=1mm of s1] {Secs.\ 2--3};
+  \node[stagelbl, above=1mm of s2] {Sec.\ 4};
+  \node[stagelbl, above=1mm of s3] {Sec.\ 5};
+  \node[stagelbl, above=1mm of s4] {Sec.\ 6};
+
+  % --- Graphic 0: Chemical scaffold clusters with discovered hits (blue) vs pool (open) ---
+  \begin{scope}[shift={(g0.center)}]
+    % Cluster 1: Hexagon (benzene-like) with 2 hits + 1 unbought
+    \draw[fill=white, draw=black!45, line width=0.5pt] (-4.5mm, 3.0mm) circle (3.6mm);
+    \node[regular polygon, regular polygon sides=6, draw=black!70, fill=white,
+          minimum size=4.6mm, inner sep=0pt, line width=0.55pt] at (-4.5mm, 3.0mm) {};
+    \fill[orxblue] (-2.3mm, 4.9mm) circle (0.95pt);
+    \fill[orxblue] (-6.5mm, 4.5mm) circle (0.95pt);
+    \draw[fill=white, draw=black!55] (-4.5mm, 0.4mm) circle (0.95pt);
+
+    % Cluster 2: Pentagon with unbought molecules
+    \draw[fill=white, draw=black!45, line width=0.5pt] (4.4mm, 2.7mm) circle (3.4mm);
+    \node[regular polygon, regular polygon sides=5, draw=black!70, fill=white,
+          minimum size=4.3mm, inner sep=0pt, line width=0.55pt] at (4.4mm, 2.7mm) {};
+    \draw[fill=white, draw=black!55] (6.4mm, 4.5mm) circle (0.95pt);
+    \draw[fill=white, draw=black!55] (2.4mm, 4.3mm) circle (0.95pt);
+
+    % Cluster 3: Diamond/square ring with 1 hit + unbought
+    \draw[fill=white, draw=black!45, line width=0.5pt] (0mm, -3.3mm) circle (3.4mm);
+    \node[regular polygon, regular polygon sides=4, rotate=45, draw=black!70, fill=white,
+          minimum size=3.8mm, inner sep=0pt, line width=0.55pt] at (0mm, -3.3mm) {};
+    \fill[orxblue] (-2.2mm, -2.0mm) circle (0.95pt);
+    \draw[fill=white, draw=black!55] (2.2mm, -2.2mm) circle (0.95pt);
+  \end{scope}
+
+  % --- Graphic 1: Rarefaction curve g(m) vs observed dot below curve (R < 1) ---
+  \begin{scope}[shift={([xshift=-11.5mm, yshift=-5.3mm]g1.center)}]
+    \draw[->, black!60] (0,0) -- (23.5mm,0);
+    \draw[->, black!60] (0,0) -- (0,11.6mm);
+    \node[glbl, black!65, left]  at (-0.3mm, 10.6mm) {$C$};
+    \node[glbl, black!65, below] at (22.3mm, -0.3mm) {$m$};
+    % Concave chance rarefaction curve g(m)
+    \draw[black!55, line width=1.0pt]
+      (1.2mm, 1.5mm) .. controls (6.5mm, 7.6mm) and (14.0mm, 10.0mm) .. (21.5mm, 10.9mm);
+    \node[glbl, black!60] at (8.5mm, 10.4mm) {$g(m)$};
+    % Observed dot well below curve + downward allocation deficit arrow
+    \draw[->, orxred, line width=0.8pt] (15.5mm, 9.7mm) -- (15.5mm, 4.4mm);
+    \fill[orxblue] (15.5mm, 3.6mm) circle (1.5pt);
+    \node[glbl, orxred, right] at (16.3mm, 6.9mm) {$R{<}1$};
+  \end{scope}
+
+  % --- Graphic 2: Wide familiar Gaussian reaching cutoff vs squeezed unfamiliar curve ---
+  \begin{scope}[shift={([xshift=-12.5mm, yshift=-5.3mm]g2.center)}]
+    \draw[->, black!55] (0,0) -- (25.5mm,0);
+    \node[glbl, black!65, below] at (22.8mm, -0.3mm) {score $\mu$};
+    % Shaded upper tail of familiar curve above x=16.2mm cutoff
+    \fill[orxblue!22, domain=16.2:24.2, samples=25, variable=\xx]
+      (16.2mm, 0) -- plot ({\xx*1mm}, {(6.6*exp(-((\xx-11.2)/4.5)^2))*1mm}) -- (24.2mm, 0) -- cycle;
+    % Wide familiar curve
+    \draw[orxblue, line width=0.95pt, domain=1.2:24.2, samples=45, variable=\xx]
+      plot ({\xx*1mm}, {(6.6*exp(-((\xx-11.2)/4.5)^2))*1mm});
+    % Squeezed unfamiliar curve
+    \draw[orxred, line width=0.95pt, domain=4.0:18.0, samples=45, variable=\xx]
+      plot ({\xx*1mm}, {(10.4*exp(-((\xx-11.0)/2.1)^2))*1mm});
+    % Cutoff dashed line
+    \draw[black!55, dashed, line width=0.6pt] (16.2mm, 0) -- (16.2mm, 11.4mm);
+    \node[glbl, black!65, above] at (20.8mm, 9.2mm) {top 5\%};
+    % Compression squeeze arrows (kept strictly left of 16.2mm dashed line)
+    \draw[->, orxred, line width=0.65pt] (6.4mm, 7.2mm) -- (9.0mm, 7.2mm);
+    \draw[->, orxred, line width=0.65pt] (15.4mm, 7.2mm) -- (12.8mm, 7.2mm);
+    \node[glbl, orxred]  at (6.3mm, 9.8mm) {unf.};
+    \node[glbl, orxblue] at (1.8mm, 3.6mm) {fam.};
+  \end{scope}
+
+  % --- Graphic 3: Ranked top-5 candidate stacks (4/5 familiar hits vs 2/5 unfamiliar hits) ---
+  \begin{scope}[shift={([xshift=-12.0mm, yshift=-6.2mm]g3.center)}]
+    \node[glbl, orxblue] at (6.0mm, 11.8mm) {Fam.};
+    \node[glbl, orxred]  at (14.5mm, 11.8mm) {Unf.};
+    % Left stack: 4 filled blue hits + 1 open miss
+    \foreach \yy in {9.4, 7.3, 5.2, 3.1} {
+      \fill[orxblue] (6.0mm, \yy mm) circle (1.35pt);
+    }
+    \draw[black!50, fill=white, line width=0.5pt] (6.0mm, 1.0mm) circle (1.35pt);
+    % Right stack: 2 filled orange hits + 3 open misses
+    \foreach \yy in {9.4, 7.3} {
+      \fill[orxred] (14.5mm, \yy mm) circle (1.35pt);
+    }
+    \foreach \yy in {5.2, 3.1, 1.0} {
+      \draw[black!50, fill=white, line width=0.5pt] (14.5mm, \yy mm) circle (1.35pt);
+    }
+    % Visual ratio callout
+    \node[glbl, black!60, left] at (3.8mm, 5.2mm) {top-5};
+    \node[glbl, orxred, right] at (16.8mm, 5.2mm) {$\mathbf{0.48\times}$};
+  \end{scope}
+
+  % --- Graphic 4: R -> 1 under hit saturation m/N_H -> 1 ---
+  \begin{scope}[shift={([xshift=-11.5mm, yshift=-5.3mm]g4.center)}]
+    \draw[->, black!60] (0,0) -- (23.5mm,0);
+    \draw[->, black!60] (0,0) -- (0,11.6mm);
+    \node[glbl, black!65, left]  at (-0.3mm, 10.6mm) {$R$};
+    \node[glbl, black!65, below] at (20.8mm, -0.3mm) {$m/N_H$};
+    % Chance line R = 1
+    \draw[black!55, dashed, line width=0.6pt] (0, 9.8mm) -- (22.5mm, 9.8mm);
+    \node[glbl, black!60] at (4.5mm, 11.2mm) {$R{=}1$};
+    % Rising saturation curve approaching R = 1
+    \draw[orxblue, line width=1.0pt]
+      (2.0mm, 2.8mm) .. controls (9.0mm, 3.6mm) and (15.5mm, 8.2mm) .. (21.5mm, 9.6mm);
+    % External ActiveDelta dot near high saturation
+    \fill[orxred] (18.8mm, 9.1mm) circle (1.5pt);
+    \node[glbl, orxred, right] at (19.2mm, 6.9mm) {AD};
+    \fill[orxgreen] (4.0mm, 3.0mm) circle (1.5pt);
+    \node[glbl, orxgreen, above left] at (8.5mm, 5.2mm) {GLARE};
+  \end{scope}
+
+  % Forward connectors between cards
+  \draw[flow] (inp) -- (s1);
+  \draw[flow] (s1)  -- (s2);
+  \draw[flow] (s2)  -- (s3);
+  \draw[flow] (s3)  -- (s4);
+
+  % Bottom dashed boundary-validity feedback arrow
+  \coordinate (bot4) at ($(s4.south)+(0,-3.8mm)$);
+  \coordinate (bot1) at (s1.south |- bot4);
+  \draw[backflow] (s4.south) -- (bot4) -- (bot1) -- (s1.south);
+  \path (bot4) -- node[edgelbl, anchor=center] {report saturation $m/N_H$ \& floor $R_{\min}$ alongside $R$ (Prop.\ 2.1)} (bot1);
+
+\end{tikzpicture}
+\end{document}

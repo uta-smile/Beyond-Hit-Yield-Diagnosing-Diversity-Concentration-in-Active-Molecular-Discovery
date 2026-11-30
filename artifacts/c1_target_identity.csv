@@ -1,0 +1,62 @@
+tid,name,org,ttype,acc
+CHEMBL1075104,Leucine-rich repeat serine/threonine-protein kinase 2,Homo sapiens,SINGLE PROTEIN,Q5S007
+CHEMBL1293269,NS3,Hepatitis C virus,SINGLE PROTEIN,A3EZJ3
+CHEMBL1800,Corticotropin-releasing factor receptor 1,Homo sapiens,SINGLE PROTEIN,P34998
+CHEMBL1821,Muscarinic acetylcholine receptor M4,Homo sapiens,SINGLE PROTEIN,P08173
+CHEMBL1833,5-hydroxytryptamine receptor 2B,Homo sapiens,SINGLE PROTEIN,P41595
+CHEMBL1889,Vasopressin V1a receptor,Homo sapiens,SINGLE PROTEIN,P37288
+CHEMBL1908389,Mitogen-activated protein kinase kinase kinase 12,Homo sapiens,SINGLE PROTEIN,Q12852
+CHEMBL1945,Melatonin receptor type 1A,Homo sapiens,SINGLE PROTEIN,P48039
+CHEMBL1946,Melatonin receptor type 1B,Homo sapiens,SINGLE PROTEIN,P49286
+CHEMBL2014,Nociceptin receptor,Homo sapiens,SINGLE PROTEIN,P41146
+CHEMBL2035,Muscarinic acetylcholine receptor M5,Homo sapiens,SINGLE PROTEIN,P08912
+CHEMBL2056,D(1A) dopamine receptor,Homo sapiens,SINGLE PROTEIN,P21728
+CHEMBL210,Beta-2 adrenergic receptor,Homo sapiens,SINGLE PROTEIN,P07550
+CHEMBL211,Muscarinic acetylcholine receptor M2,Homo sapiens,SINGLE PROTEIN,P08172
+CHEMBL216,Muscarinic acetylcholine receptor M1,Homo sapiens,SINGLE PROTEIN,P11229
+CHEMBL217,D(2) dopamine receptor,Homo sapiens,SINGLE PROTEIN,P14416
+CHEMBL222,Sodium-dependent noradrenaline transporter,Homo sapiens,SINGLE PROTEIN,P23975
+CHEMBL223,Alpha-1D adrenergic receptor,Homo sapiens,SINGLE PROTEIN,P25100
+CHEMBL224,5-hydroxytryptamine receptor 2A,Homo sapiens,SINGLE PROTEIN,P28223
+CHEMBL225,5-hydroxytryptamine receptor 2C,Homo sapiens,SINGLE PROTEIN,P28335
+CHEMBL229,Alpha-1A adrenergic receptor,Homo sapiens,SINGLE PROTEIN,P35348
+CHEMBL232,Alpha-1B adrenergic receptor,Homo sapiens,SINGLE PROTEIN,P35368
+CHEMBL2326,Carbonic anhydrase 7,Homo sapiens,SINGLE PROTEIN,P43166
+CHEMBL2366517,Protease,Human immunodeficiency virus 1,SINGLE PROTEIN,Q9YQ12
+CHEMBL240,Voltage-gated inwardly rectifying potassium channel KCNH2,Homo sapiens,SINGLE PROTEIN,Q12809
+CHEMBL245,Muscarinic acetylcholine receptor M3,Homo sapiens,SINGLE PROTEIN,P20309
+CHEMBL2492,Neuronal acetylcholine receptor subunit alpha-7,Homo sapiens,SINGLE PROTEIN,P36544
+CHEMBL251,Adenosine receptor A2a,Homo sapiens,SINGLE PROTEIN,P29274
+CHEMBL253,Cannabinoid receptor 2,Homo sapiens,SINGLE PROTEIN,P34972
+CHEMBL255,Adenosine receptor A2b,Homo sapiens,SINGLE PROTEIN,P29275
+CHEMBL259,Melanocortin receptor 4,Homo sapiens,SINGLE PROTEIN,P32245
+CHEMBL269,Delta-type opioid receptor,Rattus norvegicus,SINGLE PROTEIN,P33533
+CHEMBL270,Mu-type opioid receptor,Rattus norvegicus,SINGLE PROTEIN,P33535
+CHEMBL273,5-hydroxytryptamine receptor 1A,Rattus norvegicus,SINGLE PROTEIN,P19327
+CHEMBL2820,Coagulation factor XI,Homo sapiens,SINGLE PROTEIN,P03951
+CHEMBL284,Dipeptidyl peptidase 4,Homo sapiens,SINGLE PROTEIN,P27487
+CHEMBL2954,Cathepsin S,Homo sapiens,SINGLE PROTEIN,P25774
+CHEMBL302,Adenosine receptor A2a,Rattus norvegicus,SINGLE PROTEIN,P30543
+CHEMBL313,Sodium-dependent serotonin transporter,Rattus norvegicus,SINGLE PROTEIN,P31652
+CHEMBL3155,5-hydroxytryptamine receptor 7,Homo sapiens,SINGLE PROTEIN,P34969
+CHEMBL318,Adenosine receptor A1,Rattus norvegicus,SINGLE PROTEIN,P25099
+CHEMBL3227,Metabotropic glutamate receptor 5,Homo sapiens,SINGLE PROTEIN,P41594
+CHEMBL3371,5-hydroxytryptamine receptor 6,Homo sapiens,SINGLE PROTEIN,P50406
+CHEMBL344,Melanin-concentrating hormone receptor 1,Homo sapiens,SINGLE PROTEIN,Q99705
+CHEMBL3510,Carbonic anhydrase 14,Homo sapiens,SINGLE PROTEIN,Q9ULX7
+CHEMBL3729,Carbonic anhydrase 4,Homo sapiens,SINGLE PROTEIN,P22748
+CHEMBL3759,Histamine H4 receptor,Homo sapiens,SINGLE PROTEIN,Q9H3N8
+CHEMBL3769,Serine protease 1,Bos taurus,SINGLE PROTEIN,P00760
+CHEMBL3837,Procathepsin L,Homo sapiens,SINGLE PROTEIN,P07711
+CHEMBL3952,Kappa-type opioid receptor,Cavia porcellus,SINGLE PROTEIN,P41144
+CHEMBL4078,Acetylcholinesterase,Electrophorus electricus,SINGLE PROTEIN,O42275
+CHEMBL4105864,Sigma intracellular receptor 2,Rattus norvegicus,SINGLE PROTEIN,Q5U3Y7
+CHEMBL4153,Sigma non-opioid intracellular receptor 1,Cavia porcellus,SINGLE PROTEIN,Q60492
+CHEMBL4361,Induced myeloid leukemia cell differentiation protein Mcl-1,Homo sapiens,SINGLE PROTEIN,Q07820
+CHEMBL4794,Transient receptor potential cation channel subfamily V member 1,Homo sapiens,SINGLE PROTEIN,Q8NER1
+CHEMBL4860,Apoptosis regulator Bcl-2,Homo sapiens,SINGLE PROTEIN,P10415
+CHEMBL4908,Trace amine-associated receptor 1,Mus musculus,SINGLE PROTEIN,Q923Y8
+CHEMBL5071,Prostaglandin D2 receptor 2,Homo sapiens,SINGLE PROTEIN,Q9Y5Y4
+CHEMBL5102,Transient receptor potential cation channel subfamily V member 1,Rattus norvegicus,SINGLE PROTEIN,O35433
+CHEMBL5112,Gamma-aminobutyric acid receptor subunit alpha-5,Homo sapiens,SINGLE PROTEIN,P31644
+CHEMBL5113,Orexin/Hypocretin receptor type 1,Homo sapiens,SINGLE PROTEIN,O43613

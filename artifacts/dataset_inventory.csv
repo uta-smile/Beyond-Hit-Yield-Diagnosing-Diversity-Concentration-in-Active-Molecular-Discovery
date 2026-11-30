@@ -1,0 +1,35 @@
+dataset,source,gene,protein,target_class,endpoint,n,fams,hits,hit_fams,hit_rate,tau,y_min,y_max,censored,fam_max,singleton_fams,budget_frac
+FXA,RetroDMTA,F10,Coagulation factor Xa,Serine protease (trypsin-like),pKi,1015,15,102,8,10.0,8.41,4.0,10.22,0,443,1,9.9
+MMP8,RetroDMTA,MMP8,Neutrophil collagenase,Matrix metalloproteinase,pIC50,430,5,49,3,11.4,8.52,4.0,8.89,113,266,0,23.3
+PPARD,RetroDMTA,PPARD,PPAR-delta,Nuclear receptor,pEC50,498,5,50,4,10.0,8.68,4.48,10.0,0,293,0,20.1
+RENIN,RetroDMTA,REN,Renin,Aspartic protease,pIC50,388,3,41,2,10.6,8.15,4.0,9.0,0,341,0,25.8
+CHEMBL1862_Ki,MoleculeACE,ABL1,Tyrosine-protein kinase ABL1,Kinase,Ki,794,155,100,7,12.6,9.52,4.0,10.73,0,340,110,12.6
+CHEMBL1871_Ki,MoleculeACE,AR,Androgen receptor,Nuclear receptor,Ki,659,64,67,18,10.2,8.4,4.25,9.6,0,83,25,15.2
+CHEMBL2034_Ki,MoleculeACE,NR3C1,Glucocorticoid receptor,Nuclear receptor,Ki,750,53,80,19,10.7,9.0,4.73,10.0,0,109,17,13.3
+CHEMBL2047_EC50,MoleculeACE,NR1H4,Bile acid receptor,Nuclear receptor,EC50,631,42,64,11,10.1,7.57,4.04,9.52,0,112,18,15.8
+CHEMBL204_Ki,MoleculeACE,F2,Prothrombin,Serine protease (trypsin-like),Ki,2754,192,277,32,10.1,9.04,2.61,11.0,0,181,50,3.6
+CHEMBL2147_Ki,MoleculeACE,PIM1,Serine/threonine-protein kinase pim-1,Kinase,Ki,1456,275,146,9,10.0,10.38,4.0,11.0,0,277,177,6.9
+CHEMBL214_Ki,MoleculeACE,HTR1A,5-hydroxytryptamine receptor 1A,"GPCR (class A, 7TM)",Ki,3317,310,336,48,10.1,8.89,4.2,10.85,0,297,119,3.0
+CHEMBL218_EC50,MoleculeACE,CNR1,Cannabinoid receptor 1,"GPCR (class A, 7TM)",EC50,1031,122,112,35,10.9,8.15,4.01,10.52,0,123,37,9.7
+CHEMBL219_Ki,MoleculeACE,DRD4,D(4) dopamine receptor,"GPCR (class A, 7TM)",Ki,1865,188,189,43,10.1,8.55,4.05,10.74,0,360,82,5.4
+CHEMBL228_Ki,MoleculeACE,SLC6A4,Sodium-dependent serotonin transporter,SLC6 transporter,Ki,1704,223,172,39,10.1,8.9,4.14,10.89,0,105,103,5.9
+CHEMBL231_Ki,MoleculeACE,HRH1,Histamine H1 receptor,"GPCR (class A, 7TM)",Ki,973,160,101,29,10.4,8.6,4.0,10.31,0,126,83,10.3
+CHEMBL233_Ki,MoleculeACE,OPRM1,Mu-type opioid receptor,"GPCR (class A, 7TM)",Ki,3142,226,316,42,10.1,9.13,4.2,11.0,0,345,94,3.2
+CHEMBL234_Ki,MoleculeACE,DRD3,D(3) dopamine receptor,"GPCR (class A, 7TM)",Ki,3657,315,366,52,10.0,8.89,4.14,10.7,0,554,140,2.7
+CHEMBL235_EC50,MoleculeACE,PPARG,Peroxisome proliferator-activated receptor gamma,Nuclear receptor,EC50,2349,177,246,41,10.5,8.0,4.0,10.74,0,412,53,4.3
+CHEMBL236_Ki,MoleculeACE,OPRD1,Delta-type opioid receptor,"GPCR (class A, 7TM)",Ki,2598,153,263,33,10.1,8.8,4.0,11.0,0,390,55,3.8
+CHEMBL237_EC50,MoleculeACE,OPRK1,Kappa-type opioid receptor,"GPCR (class A, 7TM)",EC50,955,66,96,10,10.1,9.31,4.3,10.96,0,170,29,10.5
+CHEMBL237_Ki,MoleculeACE,OPRK1,Kappa-type opioid receptor,"GPCR (class A, 7TM)",Ki,2603,195,261,21,10.0,9.32,4.09,10.85,0,460,87,3.8
+CHEMBL238_Ki,MoleculeACE,SLC6A3,Sodium-dependent dopamine transporter,SLC6 transporter,Ki,1052,180,106,25,10.1,8.19,4.03,9.35,0,93,93,9.5
+CHEMBL239_EC50,MoleculeACE,PPARA,Peroxisome proliferator-activated receptor alpha,Nuclear receptor,EC50,1721,120,181,28,10.5,7.92,4.05,10.59,0,375,37,5.8
+CHEMBL244_Ki,MoleculeACE,F10,Coagulation factor X,Serine protease (trypsin-like),Ki,3097,162,310,35,10.0,9.31,4.0,11.0,0,258,39,3.2
+CHEMBL262_Ki,MoleculeACE,GSK3B,Glycogen synthase kinase-3 beta,Kinase,Ki,856,266,100,22,11.7,8.0,4.0,10.05,0,59,173,11.7
+CHEMBL264_Ki,MoleculeACE,HRH3,Histamine H3 receptor,"GPCR (class A, 7TM)",Ki,2862,206,288,34,10.1,9.12,4.07,10.6,0,499,81,3.5
+CHEMBL2835_Ki,MoleculeACE,JAK1,Tyrosine-protein kinase JAK1,Kinase,Ki,615,17,63,3,10.2,9.44,5.34,10.0,0,439,7,16.3
+CHEMBL287_Ki,MoleculeACE,SIGMAR1,Sigma non-opioid intracellular receptor 1,Sigma-1 receptor (ER chaperone),Ki,1328,211,133,41,10.0,8.82,4.33,10.44,0,104,110,7.5
+CHEMBL2971_Ki,MoleculeACE,JAK2,Tyrosine-protein kinase JAK2,Kinase,Ki,976,169,98,6,10.0,9.4,4.0,10.22,0,457,106,10.2
+CHEMBL3979_EC50,MoleculeACE,PPARD,Peroxisome proliferator-activated receptor delta,Nuclear receptor,EC50,1125,85,115,20,10.2,8.3,4.21,10.22,0,261,22,8.9
+CHEMBL4005_Ki,MoleculeACE,PIK3CA,"Phosphatidylinositol 4,5-bisphosphate 3-kinase catalytic subunit alpha isoform",Kinase (PI3K),Ki,960,49,96,9,10.0,9.01,4.65,10.52,0,239,13,10.4
+CHEMBL4203_Ki,MoleculeACE,CLK4,Dual specificity protein kinase CLK4,Kinase,Ki,731,329,79,32,10.8,8.0,4.1,9.5,0,47,228,13.7
+CHEMBL4616_EC50,MoleculeACE,GHSR,Growth hormone secretagogue receptor type 1,"GPCR (class A, 7TM)",EC50,682,35,95,17,13.9,9.0,4.85,10.0,0,174,5,14.7
+CHEMBL4792_Ki,MoleculeACE,HCRTR2,Orexin receptor type 2,"GPCR (class A, 7TM)",Ki,1471,70,148,19,10.1,8.47,4.75,10.15,0,356,32,6.8
